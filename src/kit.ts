@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {coachwork} from './motor'
 
 export const pi=Math.PI
 export const clamp=T.MathUtils.clamp
@@ -18,17 +19,27 @@ export async function materials() {
     return map
   }
   async function surface(name:string,scale:number) {
-    const [map,normalMap]=await Promise.all([load(name+'_base'),load(name+'_normal',false)])
-    map.repeat.setScalar(1/scale);normalMap.repeat.copy(map.repeat)
-    return new T.MeshStandardMaterial({map,normalMap,roughness:.87})
+    const [map,normalMap,orm]=await Promise.all([
+      load(name==='asfalto'?'rua':name+'_base'),load(name+'_normal',false),
+      name==='stone'?null:load(name+'_orm',false)
+    ])
+    for(const texture of [map,normalMap,orm])texture?.repeat.setScalar(1/scale)
+    return new T.MeshStandardMaterial({map,normalMap,aoMap:orm,roughnessMap:orm,roughness:orm?1:.87})
   }
-  const [stone,plaster,tile,paving,tar,leaves,flowers,sky]=await Promise.all([
+  const [stone,plaster,tile,paving,tar,leaves,flowers,sky,homes,shops,brick,soil,turf]=await Promise.all([
     surface('stone',3.6),surface('reboco',2),surface('telha',2),
-    surface('piso',2),surface('asfalto',3),load('leaves'),load('ipe'),load('sky'),
+    surface('piso',2),surface('asfalto',4),load('leaves'),load('ipe'),load('sky'),load('casas'),load('lojas'),
+    surface('tijolo',1.6),surface('terra',3),load('grama')
   ])
+  turf.repeat.setScalar(.25)
+  const grass=new T.MeshStandardMaterial({map:turf,roughness:1})
+  const water=new T.MeshStandardMaterial({color:0x356468,roughness:.21,metalness:.34})
+  plaster.normalScale.setScalar(.46)
+  tar.normalScale.setScalar(.38)
+  tar.color.set(0xc6c7cb)
   sky.mapping=T.EquirectangularReflectionMapping
   // Scale tiled material UVs by the dimensions of each instanced wall or roof.
-  for(const mat of [plaster,tile]) {
+  for(const mat of [plaster,tile,brick]) {
     mat.onBeforeCompile=shader=>{
       shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
         #include <uv_vertex>
@@ -36,6 +47,8 @@ export async function materials() {
         vec2 uvScale = abs(normal.y)>.5 ? size.xz : (abs(normal.x)>.5 ? size.zy : size.xy);
         vMapUv *= uvScale;
         vNormalMapUv *= uvScale;
+        vAoMapUv *= uvScale;
+        vRoughnessMapUv *= uvScale;
       `)
     }
   }
@@ -48,7 +61,17 @@ export async function materials() {
   shape.moveTo(-.5,-.5);shape.lineTo(.5,-.5);shape.lineTo(0,.5);shape.closePath()
   const gable=new T.ExtrudeGeometry(shape,{bevelEnabled:false,depth:1}).translate(0,0,-.5)
   const cube=new T.BoxGeometry(), quad=new T.PlaneGeometry()
+  const frontages=[homes,shops].map(map=>new T.MeshStandardMaterial({map,roughness:.75,emissiveMap:map,emissive:0xffcf8f,emissiveIntensity:0}))
+  function panel(i:number,shop=false) {
+    const geo=quad.clone(),uv=geo.getAttribute('uv')
+    for(let j=0;j<uv.count;j++)uv.setXY(j,(i%2)*.5+.006+uv.getX(j)*.488,i<2?.506+uv.getY(j)*.489:.006+uv.getY(j)*.488)
+    return [geo,frontages[shop?1:0]] as const
+  }
   const types={
+    ...coachwork(),
+    brick:[cube,brick],
+    house0:panel(0),house1:panel(1),house2:panel(2),house3:panel(3),
+    shop0:panel(0,true),shop1:panel(1,true),shop2:panel(2,true),shop3:panel(3,true),
     box:[cube,flat],body:[new RoundedBoxGeometry(1,1,1,2,.18),new T.MeshStandardMaterial({roughness:.28,metalness:.28})],
     wall:[cube,plaster],roof:[cube,tile],glass:[cube,glass],brass:[cube,metal],light:[cube,lamp],
     gable:[gable,flat],plane:[quad,flat],ball:[new T.SphereGeometry(.5,12,9),flat],
@@ -59,7 +82,9 @@ export async function materials() {
     arch:[new T.TorusGeometry(.46,.04,6,24,pi),flat],
     leaf:[quad,foliage(leaves)],ipe:[quad,foliage(flowers)]
   } as const
-  return {types,stone,paving,sky,tar,lamp,glass}
+  const roof=tile.clone()
+  roof.side=T.DoubleSide
+  return {types,stone,paving,sky,tar,lamp,glass,frontages,roof,grass,water,soil}
 }
 export type Materials=Awaited<ReturnType<typeof materials>>
 export type Part=keyof Materials['types']

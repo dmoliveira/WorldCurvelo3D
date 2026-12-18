@@ -1,14 +1,20 @@
 export type Pair = [number,number]
 export type Streets = {
-  roads: [number,Pair[],string|null,string][]
+  roads: [number,Pair[],string|null,string,string|null][]
   parks: [boolean,Pair[]][]
+  sites: [string,string,Pair[]][]
+  points: [string,Pair,Pair][]
+  waterways: Pair[][]
+  tracks: Pair[][]
   route: Pair[]
 }
-export interface Place {
+export interface Waypoint {
   name: string
+  entry: Pair
+}
+export interface Place extends Waypoint {
   square: string
   spawn: Pair
-  entry: Pair
   pitch: number
   pt: string
   en: string
@@ -80,7 +86,7 @@ export const distance = (a:Pair,b:Pair) => Math.hypot(a[0]-b[0],a[1]-b[1])
 export const defaults = {
   quality: matchMedia('(pointer:coarse)').matches ? 'Leve' : 'Alta',
   time:'Tarde', weather:'Sol', era:'Hoje',bob:!matchMedia('(prefers-reduced-motion:reduce)').matches,
-  sensitivity:1, volume:.38, english:false,
+  sensitivity:1, volume:.38, english:false, minimap:true,
 }
 export type Preferences = typeof defaults
 export const prefs = Object.assign({}, defaults, JSON.parse(localStorage.getItem('curvelo-prefs')||'{}')) as Preferences
@@ -92,3 +98,6 @@ export async function data<T>(file:string):Promise<T> {
 }
 let atlas: Promise<Streets> | undefined
 export const streets = () => atlas ??= data<Streets>('streets')
+export type Blocks = {terrain:number[][],cells:Record<string,number[][]>}
+let buildings: Promise<Blocks> | undefined
+export const blocks = () => buildings ??= data<Blocks>('blocks')

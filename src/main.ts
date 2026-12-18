@@ -1,15 +1,18 @@
 import './style.css'
-import {ArrowUp, Check, ChevronLeft, ChevronRight, createElement, Footprints, Gamepad2,History,Navigation2,
-  Map, MapPin, Maximize, Minimize, Pause, Play, Settings, Volume2, VolumeX, X} from 'lucide'
+import {ArrowUp, Check, ChevronLeft, ChevronRight,Clock3, createElement, Footprints, Gamepad2,History,Navigation2,
+  Map, MapPin, Maximize, Minimize, Pause, Play, Settings, Volume2, VolumeX, X,
+  LocateFixed,Minus,Plus,Route,Search} from 'lucide'
 import {places,covers,prefs,seen,inventory,plan,streets} from './places'
-import {drawMap} from './map'
+import {drawMap,mapPanel} from './map'
 import type {Game} from './game'
 import {version} from '../package.json'
 
 const $ = <T extends HTMLElement=HTMLElement>(selector:string) => document.querySelector<T>(selector)!
 const home=$('#home'), hud=$('#hud'), canvas=$<HTMLCanvasElement>('#world')
 const panel=$('#panel'), dialog=$<HTMLDialogElement>('dialog')
-const icons={ArrowUp,Check,ChevronLeft,ChevronRight,Footprints,Gamepad2,History,Navigation2,Map,MapPin,Maximize,Pause,Play,Settings,X}
+const icons={ArrowUp,Check,ChevronLeft,ChevronRight,Clock3,Footprints,Gamepad2,History,Navigation2,Map,MapPin,Maximize,Pause,Play,Settings,X,LocateFixed,Minus,Plus,Route,Search}
+let disposeMap:(()=>void)|undefined
+dialog.onclose=()=>{disposeMap?.();disposeMap=undefined}
 function renderIcons() {
   document.querySelectorAll<HTMLElement>('i[data-i]').forEach(el=>{
     el.replaceWith(createElement(icons[el.dataset.i as keyof typeof icons],{'aria-hidden':'true'}))
@@ -134,7 +137,7 @@ function discover(i:number) {
     ${i===2?'Hipótese · Implantação e interior':'Estimado · Arquitetura e cores'}</p>
     <button class="gold" data-open="close">Continuar</button>
     <button class="waypoint" id="next-stop"><i data-i="Navigation2"></i>Guiar até ${places[next].name}</button>`)
-  $('#next-stop').onclick=()=>{game?.guide(next);close()}
+  $('#next-stop').onclick=()=>{game?.guide(places[next]);close()}
 }
 function settings() {
   const row=(label:string,content:string)=>`<label class="row">${label}${content}</label>`
@@ -144,11 +147,12 @@ function settings() {
   show('Configurações',[
     row('Qualidade gráfica',select('quality',['Leve','Alta'])),
     row('Época',select('era',['Hoje','1963'])),
-    row('Horário',select('time',['Manhã','Meio-dia','Tarde','Noite'])),
+    row('Horário',select('time',['Hora de Curvelo','Manhã','Meio-dia','Tarde','Noite'])),
     row('Clima',select('weather',['Sol','Chuva'])),
     row('Volume',range('volume')),
     row('Sensibilidade',range('sensitivity',.25,2)),
     row('Balanço ao caminhar',check('bob')),
+    row('Minimapa',check('minimap')),
     row('Textos históricos em inglês',check('english')),
     '<button class="gold" data-open="close">Concluído</button>',
     '<p style="text-align:center"><button class="link" data-open="about">Sobre e créditos</button></p>'
@@ -170,16 +174,18 @@ function open(name:string) {
   switch(name) {
     case 'map': {
       show('Mapa da cidade',`<div class="map-layout">
-        <canvas id="map" aria-label="Rota pelo centro de Curvelo"></canvas><div>
+        ${mapPanel}<div class="itinerary">
         <small>Centro · 1,48 km &nbsp; / &nbsp; ${seen.length} de 6 descobertos</small>
         <p>${playing?'Toque no nome para viajar ou na seta para marcar na bússola.':'Escolha um lugar para ir até lá.'}</p>
         ${places.map((p,i)=>`<div class="map-stop"><button class="place"><b>${i+1}</b>${p.name}<i data-i="${seen.includes(i)?'Check':'ChevronRight'}"></i></button>
-          ${playing?`<button class="navigate ${game?.destination===i?'selected':''}" aria-label="Guiar até ${p.name}" title="Marcar na bússola"><i data-i="Navigation2"></i></button>`:''}</div>`).join('')}
-        <p class="fine"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></p></div></div>`,true)
+          ${playing?`<button class="navigate ${game?.destination===p?'selected':''}" aria-label="Guiar até ${p.name}" title="Marcar na bússola"><i data-i="Navigation2"></i></button>`:''}</div>`).join('')}
+        <p class="fine">Traçado atual · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></p></div></div>`,true)
       panel.querySelectorAll<HTMLButtonElement>('.place').forEach((b,i)=>b.onclick=()=>start(i))
-      panel.querySelectorAll<HTMLButtonElement>('.navigate').forEach((b,i)=>b.onclick=()=>{game?.guide(i);close()})
+      panel.querySelectorAll<HTMLButtonElement>('.navigate').forEach((b,i)=>b.onclick=()=>{game?.guide(places[i]);close()})
       const el=$<HTMLCanvasElement>('#map')
-      drawMap(el,playing?game?.position:undefined,start).catch(()=>el.hidden=true)
+      drawMap(el,playing?game:undefined,start,p=>{game?.guide(p);close()})
+        .then(dispose=>{disposeMap=dispose})
+        .catch(error=>{console.error(error);el.parentElement!.textContent='Não foi possível carregar o mapa.'})
       break
     }
     case 'controls':show('Controles',`
@@ -209,6 +215,7 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('keydown',e=>{
   if(busy||e.repeat)return
+  if(e.target instanceof HTMLInputElement&&e.target.type==='search')return
   if(dialog.open) {
     if(e.code==='KeyM'&&$('#map')) close()
     return

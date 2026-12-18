@@ -1,5 +1,12 @@
 # Release notes
 
+## [0.3.0](https://github.com/dmoliveira/WorldCurvelo3D/releases/tag/v0.3.0) · Curvelo no mapa
+
+- Open **M** or tap the live minimap. Drag, pinch or use **+ / −** to explore the street plan. Search `Dom Pedro II`, select the avenue and choose **Guiar até aqui** to point the compass at it.
+- Both maps now use the same local atlas, with 490 distinct street and square names, 34 reference points, 22 named outlines, streams, lakes, railway traces and building footprints. The 3D scene retains irregular walls where there is street clearance.
+- Tap the clock or choose **Hora de Curvelo** to follow local civil time. Solar and lunar directions use the date and coordinates of Curvelo. Street lamps come on at dusk.
+- Added modern shopfronts and residences, planted areas, road surface detail, reflective car bodies, period profiles and moving traffic around the mapped São Geraldo roundabout.
+
 ## [0.2.1](https://github.com/dmoliveira/WorldCurvelo3D/releases/tag/v0.2.1) · Streets of Curvelo
 
 - Added blue street signs, road markings and apartment façades to the present-day city, and palms around the squares.

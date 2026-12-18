@@ -1,17 +1,19 @@
 import * as T from 'three'
-import {City, elevation, type Blocks} from './city'
+import {City, elevation} from './city'
 import {clamp,materials,pi,random,Walls,type Materials} from './kit'
 import {landmarks} from './landmarks'
 import {Life} from './life'
 import {Soundscape} from './soundscape'
-import {data,distance,places,prefs,streets,type Pair,type Streets} from './places'
+import {lighting,skyDome} from './daylight'
+import {Minimap} from './minimap'
+import {blocks,distance,places,prefs,streets,type Blocks,type Pair,type Streets,type Waypoint} from './places'
 
 const el=(id:string)=>document.getElementById(id)!
 const mobile=matchMedia('(pointer:coarse)').matches
 const input=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ShiftRight','ControlLeft','ControlRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'])
 export class Game {
   static async create(canvas:HTMLCanvasElement,open:(name:string)=>void,discover:(i:number)=>void) {
-    const resources=await Promise.all([materials(),data<Blocks>('blocks'),streets()])
+    const resources=await Promise.all([materials(),blocks(),streets()])
     const game=new Game(canvas,open,discover,...resources)
     game.sites=await landmarks(game.scene,game.m,game.city.ground,game.walls)
     game.setup()
@@ -22,7 +24,12 @@ export class Game {
   renderer:T.WebGLRenderer
   sun=new T.DirectionalLight()
   sky=new T.HemisphereLight(0xfffaff,0xffd9af)
-  lamp=new T.PointLight(0xffc181,0,15)
+  lamps=Array.from({length:3},()=>new T.PointLight(0xffbe7b,0,28))
+  dome:ReturnType<typeof skyDome>
+  mini:Minimap
+  nextSky=0
+  night=0
+  lastLamp:Pair=[Infinity,Infinity]
   lightDirection=new T.Vector3()
   rain:T.LineSegments
   city:City
@@ -30,7 +37,7 @@ export class Game {
   sites!:Awaited<ReturnType<typeof landmarks>>
   life:Life
   fx=new Soundscape()
-  destination=5
+  destination:Waypoint=places[5]
   labels:HTMLElement[]=[]
   era=''
   active=false
@@ -62,16 +69,17 @@ export class Game {
     this.renderer.shadowMap.enabled=true
     this.renderer.shadowMap.type=T.PCFShadowMap
     this.renderer.shadowMap.autoUpdate=false
-    this.scene.background=m.sky
+    this.dome=skyDome(m.sky)
     this.scene.environment=m.sky
     this.scene.fog=new T.FogExp2(0xffe4bf,.007)
-    this.scene.add(this.sky,this.sun,this.sun.target,this.lamp)
+    this.scene.add(this.dome,this.sky,this.sun,this.sun.target,...this.lamps)
     this.sun.castShadow=true
     const shadow=this.sun.shadow
     Object.assign(shadow.camera,{near:2,far:221,left:-55,right:55,top:55,bottom:-55})
     shadow.camera.updateProjectionMatrix()
     shadow.normalBias=.033;shadow.bias=-.00019;shadow.radius=2.35
     this.city=new City(this.scene,m,blocks,atlas,elevation(blocks.terrain))
+    this.mini=new Minimap(this.city)
     this.life=new Life(this.city)
     const rng=random(14), positions=[]
     for(let i=0;i<1300;i++){
@@ -84,10 +92,10 @@ export class Game {
     this.scene.add(this.rain)
   }
   sound(on:boolean){this.audible=on;this.fx.set(on&&this.active)}
-  guide(index:number){
-    this.destination=index
+  guide(target:Waypoint){
+    this.destination=target
     this.lastHUD=0
-    this.hint('Bússola · '+places[index].name)
+    this.hint('Bússola · '+target.name)
   }
   applyEra(){
     if(this.era===prefs.era)return
@@ -114,38 +122,48 @@ export class Game {
       e.style.left=`${50+angle*.68}%`
       e.hidden=Math.abs(angle)>77
     })
-    const p=places[this.destination]
+    const p=this.destination
     const [x,z]=this.position,angle=Math.atan2(p.entry[0]-x,z-p.entry[1])*180/pi
     const d=Math.round(distance(this.position,p.entry))
     const guide=el('guide')
     guide.querySelector('svg')!.style.transform=`rotate(${turn(angle-heading)}deg)`
-    const text=`${p.name} · ${d} m`
+    const destination=p.name.length>31?p.name.slice(0,29)+'…':p.name
+    const text=`${destination} · ${d} m`
     if(guide.lastElementChild!.textContent!==text)guide.lastElementChild!.textContent=text
   }
   light() {
-    const wet=prefs.weather==='Chuva',night=prefs.time==='Noite'
-    const [x,y,z]=prefs.time==='Manhã'?[.89,.55,-.27]:prefs.time==='Meio-dia'?[.12,1,-.45]:[-.94,.64,.51]
-    this.lightDirection.set(x,y,z).normalize()
-    this.scene.backgroundRotation.y=Math.atan2(-x,-z)
-    this.scene.backgroundIntensity=night?.033:wet?.77:1.05
-    this.scene.environmentIntensity=night?.08:wet?.55:.5
-    this.sky.intensity=night?.27:wet?1.56:1.24
-    this.sky.color.set(night?0x8ba6f8:0xfffaff)
-    this.sun.intensity=night?.79:wet?1.1:3.72
-    this.sun.color.set(night?0xadc9ff:wet?0xfff5ed:prefs.time==='Tarde'?0xffdeb1:0xfff1d8)
-    this.m.lamp.emissiveIntensity=night?4:.4
-    this.lamp.intensity=night?46:0
-    this.m.stone.roughness=this.m.paving.roughness=this.m.tar.roughness=wet?.2:.82
+    const wet=prefs.weather==='Chuva'
+    const {key,day,high,sun,lunar,moonlight,live,time,sunColor}=lighting(new Date())
+    const night=this.night=1-day
+    this.nextSky=live?Date.now()+10000:Infinity
+    el('clock').classList.toggle('live',live)
+    el('clock').querySelector('span')!.textContent=time
+    const u=this.dome.material.uniforms
+    u.daylight.value=day;u.solar.value.copy(sun);u.moon.value.copy(lunar)
+    u.high.value=high;u.rain.value=Number(wet);u.litMoon.value=moonlight
+    this.lightDirection.copy(key)
+    this.scene.environmentRotation.y=Math.atan2(-sun.x,-sun.z)
+    this.scene.environmentIntensity=.095+day*(wet?.56:.48)
+    this.sky.intensity=.39+day*(wet?1.02:.66)
+    this.sky.color.set(0x8ba6f8).lerp(new T.Color(0xe5efff),day)
+    this.sun.intensity=(.46+moonlight*.52)*night+day*(wet?.9:3.24+high*1.21)
+    this.sun.color.copy(sunColor)
+    this.m.lamp.emissiveIntensity=.36+night*5
+    this.m.frontages[0].emissiveIntensity=.045*night
+    this.m.frontages[1].emissiveIntensity=.36*night
+    this.m.stone.roughness=wet?.22:.82
+    this.m.paving.roughness=this.m.tar.roughness=wet?.29:1
     this.rain.visible=wet
-    this.scene.fog=new T.FogExp2(night?0x172641:wet?0xa1b0b6:0xffe7bd,wet?.013:.0075)
-    this.renderer.toneMappingExposure=1.04
+    const haze=new T.Color(0x182843).lerp(new T.Color(wet?0xa1b0b6:0xffe3c1),day)
+    this.scene.fog=new T.FogExp2(haze,wet?.013:.0075)
+    this.renderer.toneMappingExposure=1.02+night*.16
     const size=prefs.quality==='Leve'?1024:2048
     if(this.sun.shadow.mapSize.x!==size) {
       this.sun.shadow.map?.dispose()
       this.sun.shadow.map=null
       this.sun.shadow.mapSize.set(size,size)
     }
-    this.lastShadow=[Infinity,Infinity]
+    this.lastShadow=this.lastLamp=[Infinity,Infinity]
   }
   resize() {
     this.camera.aspect=innerWidth/innerHeight
@@ -156,7 +174,7 @@ export class Game {
   }
   travel(index:number) {
     const place=places[index]
-    this.destination=index
+    this.destination=place
     this.fx.nextFoot=0
     this.position=[...place.spawn]
     this.yaw=Math.atan2(this.position[0]-place.entry[0],this.position[1]-place.entry[1])
@@ -203,6 +221,11 @@ export class Game {
       this.labels.push(tick)
     }
     el('era').onclick=()=>this.switchEra()
+    el('clock').onclick=()=>{
+      prefs.time=prefs.time==='Hora de Curvelo'?'Tarde':'Hora de Curvelo'
+      localStorage.setItem('curvelo-prefs',JSON.stringify(prefs))
+      this.light();this.hint(prefs.time==='Tarde'?'Tarde · 16:00':'Hora de Curvelo · ao vivo')
+    }
     const interact=()=>{
       if(!this.active)return
       if(this.target>=0) {
@@ -331,6 +354,7 @@ export class Game {
     while(this.ticks>=1/60) {this.step(1/60);this.ticks-=1/60}
     const [x,z]=this.position
     this.city.update(x,z)
+    if(Date.now()>=this.nextSky)this.light()
     const ground=this.city.ground(x,z)
     const localZ=Math.sin(.2)*(x-117)+Math.cos(.2)*(z+745)
     const stairs=Math.abs(Math.cos(.2)*(x-117)-Math.sin(.2)*(z+745))<11.8 && localZ>21 ? clamp((24.1-localZ)*.46,0,1.12):0
@@ -344,7 +368,16 @@ export class Game {
       for(const g of this.sites.models)g.visible=Math.hypot(x-g.position.x,z-g.position.z)<258
       this.renderer.shadowMap.needsUpdate=true
     }
-    this.lamp.position.set(x,ground+4,z)
+    this.dome.position.copy(this.camera.position)
+    if(distance(this.position,this.lastLamp)>6){
+      this.lastLamp=[x,z]
+      const nearest=this.city.lights.slice().sort((a,b)=>distance(a,this.position)-distance(b,this.position))
+      this.lamps.forEach((lamp,i)=>{
+        const p=nearest[i]
+        lamp.intensity=p?125*this.night:0
+        if(p)lamp.position.set(p[0],this.city.ground(...p)+4.1,p[1])
+      })
+    }
     this.rain.visible=prefs.weather==='Chuva'&&!indoors
     if(this.rain.visible){
       this.rain.position.copy(this.camera.position)
@@ -367,6 +400,7 @@ export class Game {
     }
     this.fx.update(this.life.traffic,indoors,this.stride,this.stride!==stride)
     this.compass()
+    this.mini.draw(this.position,this.yaw,this.destination)
     if(now-this.lastHUD>100||!this.lastHUD){this.hud();this.lastHUD=now}
     this.renderer.render(this.scene,this.camera)
     this.frame=requestAnimationFrame(this.draw)

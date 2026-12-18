@@ -1,7 +1,7 @@
 {
   "name": "world-curvelo-3d",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,6 +13,7 @@
     "@fontsource-variable/manrope": "5.3.2",
     "@fontsource/cinzel": "5.3.1",
     "lucide": "1.94.0",
+    "suncalc": "2.1.4",
     "three": "0.187.0"
   },
   "devDependencies": {
