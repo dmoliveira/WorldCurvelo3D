@@ -34,6 +34,7 @@ export async function materials() {
   turf.repeat.setScalar(.25)
   const grass=new T.MeshStandardMaterial({map:turf,roughness:1})
   const water=new T.MeshStandardMaterial({color:0x356468,roughness:.21,metalness:.34})
+  const pool=new T.MeshStandardMaterial({color:0x249dad,roughness:.29,metalness:.13})
   plaster.normalScale.setScalar(.46)
   tar.normalScale.setScalar(.38)
   tar.color.set(0xc6c7cb)
@@ -84,7 +85,7 @@ export async function materials() {
   } as const
   const roof=tile.clone()
   roof.side=T.DoubleSide
-  return {types,stone,paving,sky,tar,lamp,glass,frontages,roof,grass,water,soil}
+  return {types,stone,paving,sky,tar,lamp,glass,frontages,roof,grass,water,pool,soil}
 }
 export type Materials=Awaited<ReturnType<typeof materials>>
 export type Part=keyof Materials['types']
@@ -130,14 +131,19 @@ export class Batch {
 
 export function sign(parent:T.Object3D,text:string,x:number,y:number,z:number,w:number,h:number,angle=0,ink='#2e302a',bg='#f8dfac') {
   const sheet=document.createElement('canvas')
-  sheet.width=1024;sheet.height=Math.round(1024*h/w)
+  // Individual letters of the cinema sign need much smaller textures than
+  // full-width banners. Keep the same drawing coordinates for both.
+  sheet.width=w<1?192:w<2?384:1024
+  sheet.height=Math.round(sheet.width*h/w)
   const ctx=sheet.getContext('2d')!
-  ctx.fillStyle=bg;ctx.fillRect(0,0,1024,sheet.height)
+  const height=1024*h/w
+  ctx.scale(sheet.width/1024,sheet.height/height)
+  ctx.fillStyle=bg;ctx.fillRect(0,0,1024,height)
   ctx.fillStyle=ctx.strokeStyle=ink
-  ctx.lineWidth=4;ctx.strokeRect(10,10,1004,sheet.height-20)
+  ctx.lineWidth=4;ctx.strokeRect(10,10,1004,height-20)
   ctx.textAlign='center';ctx.textBaseline='middle'
-  ctx.font=`bold ${sheet.height*.64}px Georgia`
-  ctx.fillText(text,512,sheet.height*.55,950)
+  ctx.font=`bold ${height*.64}px Georgia`
+  ctx.fillText(text,512,height*.55,950)
   const map=new T.CanvasTexture(sheet)
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
   const obj=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}))

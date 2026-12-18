@@ -1,7 +1,11 @@
+import {basilicaFrame,cinemaFrame,matrizFrame,stationFrame} from './placement'
+import {version} from '../package.json'
+
 export type Pair = [number,number]
 export type Streets = {
   roads: [number,Pair[],string|null,string,string|null][]
   parks: [boolean,Pair[]][]
+  plots: [string,'grass'|'pitch'|'swimming_pool'|'fountain'|'parking',Pair[],string?][]
   sites: [string,string,Pair[]][]
   points: [string,Pair,Pair][]
   waterways: Pair[][]
@@ -11,11 +15,15 @@ export type Streets = {
 export interface Waypoint {
   name: string
   entry: Pair
+  road?: boolean
 }
-export interface Place extends Waypoint {
-  square: string
+export interface Viewpoint extends Waypoint {
   spawn: Pair
   pitch: number
+  look?: Pair
+}
+export interface Place extends Viewpoint {
+  square: string
   pt: string
   en: string
   source: string
@@ -28,7 +36,7 @@ export const inventory = 'https://curvelo.mg.gov.br/wp-content/uploads/2025/12/L
 export const plan = 'https://curvelo.mg.gov.br/wp-content/uploads/2023/04/plano-diretor-P4.pdf'
 export const places: Place[] = [
   {
-    name:'Antiga Estação Ferroviária',square:'Praça Central do Brasil',spawn:[4,406],entry:[-17.2,397],pitch:.09,
+    name:'Antiga Estação Ferroviária',square:'Praça Central do Brasil',spawn:stationFrame.world(-.86,30),entry:stationFrame.world(0,7.4),pitch:.09,
     pt:'O trem ligava Curvelo a outras cidades desde 1905. Em 1997, os trilhos deixaram o centro. Seis anos depois, a estação ganhou uma nova vida como espaço cultural.',
     en:'Trains connected Curvelo to other towns from 1905. The tracks left the centre in 1997. Six years later, the old station reopened as a cultural space.',
     source:'Estações Ferroviárias do Brasil · Curvelo',url:'https://www.estacoesferroviarias.com.br/efcb_mg_linhacentro/curvelo.htm',
@@ -37,24 +45,24 @@ export const places: Place[] = [
     more:'https://igrguimaraesrosa.org.br/atrativocultural/centro-cultural-da-praca-da-estacao-curvelo',
   },
   {
-    name:'Leque e Palco',square:'Praça Benedito Valadares',spawn:[53,-4],entry:[53,-17],pitch:.08,
-    pt:'O palco em forma de leque marca a Praça Benedito Valadares. Do outro lado da praça está o Cine Teatro Virgínia. O coreto da Praça Tiradentes é outra construção.',
-    en:'The fan-shaped stage marks Praça Benedito Valadares, opposite the Cine Teatro Virgínia. The bandstand in Praça Tiradentes is a separate structure.',
-    source:'Inventário municipal · EAU 05',url:inventory,
+    name:'Leque e Palco',square:'Praça Benedito Valadares',spawn:[71,-12],entry:[59.9,-20.7],pitch:.12,
+    pt:'As dobras de concreto do Leque se abrem sobre o palco da Praça Benedito Valadares. Do outro lado da praça está o Cine Teatro Virgínia. O coreto da Praça Tiradentes é outra construção.',
+    en:'Concrete folds fan out above the stage in Praça Benedito Valadares, opposite the Cine Teatro Virgínia. The bandstand in Praça Tiradentes is a separate structure.',
+    source:'Inventário municipal · CP 05 e EAU 05',url:inventory+'#page=4',
     today:'Uma boa maneira de se orientar na praça é procurar dois números: o Virgínia fica no 118 e o Curvelo Clube, no 235. O inventário registra os dois vizinhos e o palco.',
     todayEn:'Two addresses help locate the square’s landmarks: the Virgínia at no. 118 and Curvelo Clube at no. 235. Both appear in the city inventory alongside the stage.',
   },
   {
-    name:'Cine Teatro Virgínia',square:'Praça Benedito Valadares',spawn:[86,-12],entry:[111,-8],pitch:.14,
+    name:'Cine Teatro Virgínia',square:'Praça Benedito Valadares',spawn:cinemaFrame.world(-2,26),entry:cinemaFrame.world(0,1),pitch:.14,
     pt:'Em 1963, a inauguração do Virgínia reuniu uma multidão. A reportagem da época conta 950 lugares na plateia e 312 na galeria. As faixas horizontais da fachada aparecem na foto de abertura.',
     en:'A crowd gathered for the 1963 opening. The local paper reported 950 seats in the stalls and 312 in the gallery. The long horizontal fins are visible in the opening photograph.',
     source:'Curvelo Notícias · nº 17, p. 30–31',url:'https://archive.org/details/CurveloNotciasN.17-1963',
-    today:'Na Praça Benedito Valadares, nº 118, o palco do Virgínia recebeu peças, musicais e formaturas. A sala foi tombada pelo município. Entre pela porta central para ver uma interpretação da plateia.',
-    todayEn:'The stage at no. 118 has hosted plays, musicals and graduation ceremonies. The auditorium is protected by the city. Enter through the centre to explore the imagined seating layout.',
-    more:'https://igrguimaraesrosa.org.br/atrativocultural/cine-teatro-virginia-curvelo',
+    today:'Repare nas lâminas que fazem sombra nas janelas e no letreiro vertical. Em dezembro de 2025, o conselho municipal aprovou o projeto de restauro do Virgínia. No jogo, a porta central dá acesso a uma interpretação da plateia.',
+    todayEn:'Notice the sunshades across the windows and the vertical sign. In December 2025 the municipal heritage council approved a restoration plan for the Virgínia. In the game, the middle doors lead to an imagined auditorium.',
+    more:'https://curvelo.mg.gov.br/wp-content/uploads/2025/12/ATA-171-2.pdf#page=17',
   },
   {
-    name:'Prefeitura Municipal',square:'Avenida Dom Pedro II',spawn:[160,-273],entry:[144,-273],pitch:.18,
+    name:'Prefeitura Municipal',square:'Avenida Dom Pedro II',spawn:[160,-273],entry:[144.6,-273],pitch:.18,
     pt:'A sede da Prefeitura fica na Avenida Dom Pedro II, 487. Já a Câmara Municipal ocupa outro endereço, na Rua Prefeito Irineu Moreira Gonzaga.',
     en:'City Hall is at 487 Avenida Dom Pedro II. The City Council is a different building on Rua Prefeito Irineu Moreira Gonzaga.',
     source:'Prefeitura de Curvelo',url:'https://curvelo.mg.gov.br/',
@@ -63,7 +71,7 @@ export const places: Place[] = [
     more:inventory,
   },
   {
-    name:'Matriz de Santo Antônio',square:'Praça Tiradentes',spawn:[174,-240],entry:[172,-265],pitch:.25,
+    name:'Matriz de Santo Antônio',square:'Praça Tiradentes',spawn:[166.65,-241],entry:matrizFrame.world(0,22),pitch:.28,
     pt:'A Matriz de Santo Antônio fica na Praça Tiradentes. O acervo protegido inclui a igreja e o coreto da praça, registrados separadamente no inventário municipal.',
     en:'The parish church of Santo Antônio faces Praça Tiradentes. The municipal inventory lists the church and the square’s bandstand separately.',
     source:'Inventário municipal · EAU 01 e 25',url:inventory,
@@ -72,7 +80,7 @@ export const places: Place[] = [
     more:'https://igrguimaraesrosa.org.br/atrativocultural/matriz-de-santo-antonio-curvelo',
   },
   {
-    name:'Basílica de São Geraldo',square:'Praça Voluntários da Pátria',spawn:[102,-693],entry:[121.45,-723.3],pitch:.25,
+    name:'Basílica de São Geraldo',square:'Praça Voluntários da Pátria',spawn:[102,-693],entry:basilicaFrame.world(0,22.3),pitch:.25,
     pt:'Procure a rosácea acima da porta central e a terceira torre sobre a nave. A Oitava de São Geraldo, uma das celebrações que trazem romeiros a Curvelo, também faz parte do patrimônio da cidade.',
     en:'Look for the rose window above the central door and the third tower over the nave. The Oitava de São Geraldo, which brings pilgrims to Curvelo, is also part of the city’s heritage.',
     source:'Plano Diretor · P4, p. 252',url:plan+'#page=252',
@@ -92,7 +100,7 @@ export type Preferences = typeof defaults
 export const prefs = Object.assign({}, defaults, JSON.parse(localStorage.getItem('curvelo-prefs')||'{}')) as Preferences
 export const seen: number[] = JSON.parse(localStorage.getItem('curvelo-places')||'[]')
 export async function data<T>(file:string):Promise<T> {
-  const req = await fetch(`./city/${file}.json`)
+  const req = await fetch(`./city/${file}.json?v=${version}`)
   if (!req.ok) throw new Error(`City data: ${req.status}`)
   return req.json()
 }

@@ -12,13 +12,17 @@ try{
       Game.prototype.travel=function(i){ window.testGame=this;travel.call(this,i) }`})
   })
   await p.goto(base)
+  await p.locator('#play').waitFor()
   assert.match(await p.title(),/Curvelo/)
   await p.locator('#play').click()
   await p.waitForSelector('#world')
   const results=await p.evaluate(async()=>{
     const g=window.testGame
     g.pause()
-    const {route}=await fetch('./city/streets.json').then(r=>r.json())
+    const {route}=g.city.atlas
+    const {places}=await import('/src/places.ts')
+    const {stationFrame,cinemaFrame}=await import('/src/placement.ts')
+    const blocked=(x,z)=>g.walls.blocked(x,z)||g.city.walls.blocked(x,z)||(g.era==='1963'&&g.sites.coaches.blocked(x,z))
     function scan(){
       let metres=0,previous=0,maxStep=0,samples=0
       const obstacles=[]
@@ -31,16 +35,34 @@ try{
           const height=g.city.ground(a,b)
           if(samples>0)maxStep=Math.max(maxStep,Math.abs(previous-height))
           samples++;previous=height
-          if(g.walls.blocked(a,b)||g.city.walls.blocked(a,b)||(g.era==='1963'&&g.sites.coaches.blocked(a,b))){
+          if(blocked(a,b)){
             obstacles.push([Math.round(a),Math.round(b)])
           }
         }
         metres+=len
       }
-      return {era:g.era,metres,samples,maxStep,obstacles}
+      const views=[...places,...g.sights]
+      for(const {name,entry,spawn} of views){
+        g.city.update(...spawn)
+        if(blocked(...spawn))obstacles.push([name,'spawn'])
+        if(blocked(...entry))obstacles.push([name,'entrance'])
+      }
+      // Crossing the gallery, entering the cinema and leaving the train
+      // platform must remain possible after reorienting these buildings.
+      for(const [frame,from,to] of [[stationFrame,29,-13],[cinemaFrame,25,-5]]){
+        g.city.update(...frame.world(0,from))
+        for(let z=from;z>=to;z-=.25){
+          const at=frame.world(0,z)
+          if(blocked(...at))obstacles.push(['passage',...at])
+        }
+      }
+      return {era:g.era,metres,samples,maxStep,viewpoints:views.length,obstacles}
     }
     const modern=scan()
+    g.position=stationFrame.world(15,-11)
+    g.city.update(...g.position)
     g.switchEra()
+    if(blocked(...g.position))throw new Error('Player trapped inside the train on era switch')
     route.reverse()
     return [modern,scan()]
   })
@@ -48,6 +70,7 @@ try{
     console.log(result)
     assert(Math.abs(result.metres-1484)<14.84)
     assert(result.maxStep<.18)
+    assert.equal(result.viewpoints,15)
     assert.deepEqual(result.obstacles,[])
   }
 } finally {

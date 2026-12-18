@@ -3,6 +3,7 @@ import {Batch,pi,random,type Materials,type Part} from './kit'
 import {prefs,distance,type Pair} from './places'
 import type {City} from './city'
 import {car} from './motor'
+import {parkingSpots} from './placement'
 
 const ink=0x211e1b,chrome=0xc8ccc1,ivory=0xffedcf
 const clothes=[0xc9894b,0x76a8ac,0xebe3c4,0xad4b3c,0x62785d,0x456579,0xf2cb72]
@@ -211,12 +212,13 @@ export class Life {
     walk([108,-718],[131,-720],7)
     walk([92,-690],[104,-711],3)
     walk([-15,355],[-14.8,441],13)
-    walk([-4,379],[-3.5,429],5)
-    walk([106,-19],[107,5],7)
-    walk([48,-11],[98,-9],7)
-    walk([156,-263],[186,-260],6)
-    walk([150,-257],[147,-240],4)
-    for(const [x,z] of [[110,-710],[-6,400],[96,-13],[52,-12],[172,-256]]){
+    walk([-1.6,379],[-1.6,429],5)
+    walk([-10,452],[-10,495],3)
+    walk([107,-19],[106,5],7)
+    walk([48,-7],[94,-6],7)
+    walk([156,-262],[180,-258],6)
+    walk([155,-257],[166,-253],4)
+    for(const [x,z] of [[109,-718],[-6,400],[79,-13],[52,-12],[172,-258]]){
       put('dog',[x,z],[x+6,z+2],.82,.08)
       for(let i=0;i<6;i++){
         const a=x+rng()*5-2,c=z+rng()*6-3
@@ -226,13 +228,13 @@ export class Life {
     // OSM w261080654 follows the anticlockwise loop in front of São Geraldo.
     const loop=this.city.roundabout
     if(loop){
-      const start=loop.getPointAt(.882)
-      const a=put('car',[start.x,start.z],[start.x,start.z],4.6,.882,0)
+      const start=loop.getPointAt(.606)
+      const a=put('car',[start.x,start.z],[start.x,start.z],4.6,.606,0)
       if(a){a.lane=loop;a.length=loop.getLength()}
     }
-    put('car',[-8,418],[-8,418],0,0,1,pi)
-    put('car',[100,-18],[100,-18],0,0,0,.09)
-    put('car',[100.5,1],[100.5,1],0,0,period?1:2,.09)
+    for(const {at,yaw,id} of parkingSpots)put('car',at,at,0,0,period&&id===2?1:id,yaw)
+    walk([80,370],[77,431],5)
+    walk([242,657],[266,658],4)
     let count=0
     for(const {x,z,u,v,w,l} of this.city.near) {
       if(w<5||l<24||count>32)continue
@@ -242,9 +244,9 @@ export class Life {
       if(distance(a,player)>120&&distance(b,player)>120)continue
       if(!this.city.walls.blocked(...a)&&!this.city.walls.blocked(...b))walk(a,b,2)
       if(l>32) {
-        // Two offset lanes with rounded turns instead of reversing in place.
+        // Drive on the right, independent of the chosen pedestrian sidewalk.
         const lane=(n:number,k:number)=>{
-          const [a,b]=point(n,w*k)
+          const [a,b]=point(n,-side*w*k)
           return new T.Vector3(a,0,b)
         }
         const curve=new T.CatmullRomCurve3([

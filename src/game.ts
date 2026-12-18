@@ -6,7 +6,9 @@ import {Life} from './life'
 import {Soundscape} from './soundscape'
 import {lighting,skyDome} from './daylight'
 import {Minimap} from './minimap'
-import {blocks,distance,places,prefs,streets,type Blocks,type Pair,type Streets,type Waypoint} from './places'
+import {underSportsRoof} from './sports'
+import {basilicaFrame,cinemaFrame,cinemaScale,stationFrame,stationEnds,localSights} from './placement'
+import {blocks,distance,places,prefs,streets,type Blocks,type Pair,type Streets,type Waypoint,type Viewpoint} from './places'
 
 const el=(id:string)=>document.getElementById(id)!
 const mobile=matchMedia('(pointer:coarse)').matches
@@ -15,7 +17,7 @@ export class Game {
   static async create(canvas:HTMLCanvasElement,open:(name:string)=>void,discover:(i:number)=>void) {
     const resources=await Promise.all([materials(),blocks(),streets()])
     const game=new Game(canvas,open,discover,...resources)
-    game.sites=await landmarks(game.scene,game.m,game.city.ground,game.walls)
+    game.sites=await landmarks(game.scene,game.m,game.city.ground,game.walls,game.city.atlas)
     game.setup()
     return game
   }
@@ -33,6 +35,7 @@ export class Game {
   lightDirection=new T.Vector3()
   rain:T.LineSegments
   city:City
+  sights:ReturnType<typeof localSights>
   walls=new Walls()
   sites!:Awaited<ReturnType<typeof landmarks>>
   life:Life
@@ -79,6 +82,7 @@ export class Game {
     shadow.camera.updateProjectionMatrix()
     shadow.normalBias=.033;shadow.bias=-.00019;shadow.radius=2.35
     this.city=new City(this.scene,m,blocks,atlas,elevation(blocks.terrain))
+    this.sights=localSights(atlas)
     this.mini=new Minimap(this.city)
     this.life=new Life(this.city)
     const rng=random(14), positions=[]
@@ -101,7 +105,9 @@ export class Game {
     if(this.era===prefs.era)return
     const present=prefs.era==='Hoje'
     this.era=prefs.era
-    if(!present&&this.sites.coaches.blocked(...this.position))this.position[0]=-32.4
+    if(!present&&this.sites.coaches.blocked(...this.position)){
+      this.position=stationFrame.world(stationFrame.local(...this.position)[0],-8.5)
+    }
     this.sites.era(present)
     el('era').querySelector('span')!.textContent=this.era
     this.lastShadow=[Infinity,Infinity]
@@ -138,6 +144,7 @@ export class Game {
     this.nextSky=live?Date.now()+10000:Infinity
     el('clock').classList.toggle('live',live)
     el('clock').querySelector('span')!.textContent=time
+    this.sites.setTime(time,night)
     const u=this.dome.material.uniforms
     u.daylight.value=day;u.solar.value.copy(sun);u.moon.value.copy(lunar)
     u.high.value=high;u.rain.value=Number(wet);u.litMoon.value=moonlight
@@ -172,12 +179,13 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio,prefs.quality==='Leve'?.84:1.5))
     this.renderer.setSize(innerWidth,innerHeight,false)
   }
-  travel(index:number) {
-    const place=places[index]
+  travel(index:number|Viewpoint) {
+    const place=typeof index==='number'?places[index]:index
     this.destination=place
     this.fx.nextFoot=0
     this.position=[...place.spawn]
-    this.yaw=Math.atan2(this.position[0]-place.entry[0],this.position[1]-place.entry[1])
+    const look=place.look??place.entry
+    this.yaw=Math.atan2(this.position[0]-look[0],this.position[1]-look[1])
     this.pitch=place.pitch
     this.height=this.vy=this.stride=0
     this.city.update(...this.position)
@@ -327,23 +335,29 @@ export class Game {
     }
   }
   hud() {
-    let nearest=Infinity,id=0
+    let nearest=Infinity,id=0,aimed=-1,best=.94
+    const [x,z]=this.position
     places.forEach(({entry},i)=>{
       const d=distance(this.position,entry)
       if(d<nearest){nearest=d;id=i}
+      const facing=((x-entry[0])*Math.sin(this.yaw)+(z-entry[1])*Math.cos(this.yaw))/Math.max(.1,d)
+      if(d<37&&facing>best){best=facing;aimed=i}
     })
-    const [x,z]=this.position
-    const [a,b]=places[id].entry
-    const facing=((x-a)*Math.sin(this.yaw)+(z-b)*Math.cos(this.yaw))/Math.max(.1,nearest)
-    this.target=nearest<8||(nearest<37&&facing>.94&&Math.abs(this.pitch)<.94&&!this.life.near)?id:-1
-    const prompt=el('interact')
+    // The Prefeitura viewpoint is actually nearer to the Matriz door. Prefer
+    // the facade under the reticle unless we're already on a threshold.
     const near=this.life.near
+    const facingActor=near&&((x-near.pos[0])*Math.sin(this.yaw)+(z-near.pos[1])*Math.cos(this.yaw))>.7*distance(near.pos,this.position)
+    this.target=nearest<8?id:Math.abs(this.pitch)<.94&&!facingActor?aimed:-1
+    if(this.target>=0)id=this.target
+    const prompt=el('interact')
     prompt.hidden=this.target<0&&!near
     const name=!id&&prefs.era==='Hoje'?'Centro Cultural':places[id].name
     const action=this.target>=0?`Conhecer ${name}`:near?.kind==='dog'?this.life.follow?'Despedir-se':'Chamar cachorro':'Conversar'
     if(!prompt.hidden)prompt.textContent=`${mobile?'':'[ E ]  '}${action}`
-    el('street').textContent=nearest<45?name:this.city.street(...this.position)
-    el('region').textContent=nearest<45?places[id].square:'Curvelo · Minas Gerais'
+    const local=this.sights.find(p=>p.name===this.destination.name&&distance(this.position,p.entry)<34)
+      ??(this.target<0?this.sights.find(p=>distance(p.entry,this.position)<Math.min(16,nearest)):undefined)
+    el('street').textContent=local?.name??(nearest<45?name:this.city.street(...this.position))
+    el('region').textContent=local?.square??(nearest<45?places[id].square:'Curvelo · Minas Gerais')
   }
   draw=(now:number)=>{
     if(!this.active)return
@@ -356,9 +370,10 @@ export class Game {
     this.city.update(x,z)
     if(Date.now()>=this.nextSky)this.light()
     const ground=this.city.ground(x,z)
-    const localZ=Math.sin(.2)*(x-117)+Math.cos(.2)*(z+745)
-    const stairs=Math.abs(Math.cos(.2)*(x-117)-Math.sin(.2)*(z+745))<11.8 && localZ>21 ? clamp((24.1-localZ)*.46,0,1.12):0
-    const indoors=(x>112&&x<160&&Math.abs(z+8)<13)||(Math.abs(x+24.2)<6.8&&Math.abs(z-397)<48)
+    const [bx,bz]=basilicaFrame.local(x,z)
+    const stairs=Math.abs(bx)<11.8&&bz>21?clamp((24.1-bz)*.46,0,1.12):0
+    const [cx,cz]=cinemaFrame.local(x,z),[sx,sz]=stationFrame.local(x,z)
+    const indoors=(cz<3&&cz>-48&&Math.abs(cx)<13*cinemaScale)||(Math.abs(sz)<9&&sx>stationEnds[0]&&sx<stationEnds[1])||underSportsRoof(x,z)
     this.camera.position.set(x,ground+1.62+this.height+stairs+(prefs.bob?Math.sin(this.stride)*.032:0),z)
     this.camera.rotation.set(this.pitch,this.yaw,0,'YXZ')
     if(distance(this.position,this.lastShadow)>14){
@@ -389,6 +404,7 @@ export class Game {
       attr.needsUpdate=true
     }
     this.life.update(dt,this.position)
+    this.sites.spray(dt,this.night,this.era==='Hoje')
     if(now-this.lastBell>45000&&[4,5].some(i=>distance(this.position,places[i].entry)<12)){
       this.fx.bell();this.lastBell=now
     }

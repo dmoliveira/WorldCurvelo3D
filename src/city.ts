@@ -1,10 +1,19 @@
 import * as T from 'three'
 import {Batch,clamp,pi,random,Walls,type Materials} from './kit'
 import {type Pair,type Streets,type Blocks,places,prefs} from './places'
+import {busBays,coretoCentre,gymCentre,localSights,neighbours,parkingSpots,sportsCentre} from './placement'
+import {coach} from './motor'
+import {pitch,sportsHalls} from './sports'
 import type {Ground} from './landmarks'
 
 const foundations=[
-  [117,-745,40,62],[-24,405,38,64],[112,-8,58,39],[157,-270,53,56],[53,-21,25,26],
+  [117,-745,40,62],[-24,421,48,84],[90,-16,73,53],[157,-270,53,56],
+  [116,404,36,37],[277,632,41,34],[132,630,69,61],
+]
+const reservedLots=[
+  [116,-745,17,26],[-25,405,9,49],[136,-6,26,16],[172,-288,11,23],[132,-273,15,17],
+  [...coretoCentre,5,5],[117,-703,25,15],[55,-25,33,33],[-6,397,16,47],[173,-259,11,7],
+  [5,479,17,23],[...gymCentre,26,22],[...sportsCentre,40,42],...neighbours.map(n=>n.bounds)
 ]
 export function elevation(grid:number[][]):Ground {
   const sample=(x:number,z:number)=>{
@@ -14,10 +23,10 @@ export function elevation(grid:number[][]):Ground {
   }
   const flats=foundations.map(([x,z,w,d])=>[x,z,w,d,sample(x,z)])
   return (x,z)=>{
-    const h=sample(x,z)
+    let h=sample(x,z)
     for(const [u,v,w,d,target] of flats) {
       const dist=Math.max(Math.abs(x-u)-w,Math.abs(z-v)-d)
-      if(dist<27)return T.MathUtils.lerp(target,h,T.MathUtils.smoothstep(dist,0,27))
+      if(dist<27)h=T.MathUtils.lerp(target,h,T.MathUtils.smoothstep(dist,0,27))
     }
     return h
   }
@@ -169,11 +178,72 @@ function bench(b:Batch) {
   }
 }
 
-type Link={x:number,z:number,u:number,v:number,w:number,l:number,name:string|null,dirt:boolean}
+type Link={x:number,z:number,u:number,v:number,w:number,l:number,name:string|null,dirt:boolean,crossing?:number,parking?:boolean}
+// Interpreted crossing locations projected onto the centre lines at the
+// cinema, city hall, parish church and main entrance to the station.
+const crossings:Record<string,Pair>={
+  w123296162:[97,-9],w261098016:[151,-273],w261098611:[164,-249],w1018658463:[-12,397.4]
+}
 function distanceTo(link:Link,x:number,z:number) {
   const {x:a,z:b,u,v,l}=link
   const t=clamp(((x-a)*u+(z-b)*v)/(l*l),0,1)
   return Math.hypot(x-a-u*t,z-b-v*t)
+}
+
+// Short curb sections follow sloping streets. Leave gaps at intersections,
+// where continuing a curb through another road would create a raised barrier.
+function kerbs(b:Batch,link:Link,ground:Ground,links:Link[],x:number,z:number){
+  const {x:a,z:c,u,v,w,l,crossing,parking}=link
+  const yaw=Math.atan2(u,v)
+  const neighbours=links.filter(r=>r!==link&&distanceTo(r,a+u/2,c+v/2)<l/2+w+8)
+  const count=Math.ceil(l/2.6),step=l/count
+  for(const s of sides)for(let i=0;i<count;i++){
+    const at=step*(i+.5)
+    if(crossing!==undefined&&Math.abs(at-crossing)<2.6)continue
+    const side=s*(w/2+.07+(parking&&s>0&&Math.abs(at-crossing!)<18?2.15:0))
+    const px=a+(u*step*(i+.5)+v*side)/l,pz=c+(v*step*(i+.5)-u*side)/l
+    if(Math.hypot(x-px,z-pz)>110||neighbours.some(r=>distanceTo(r,px,pz)<r.w/2+.75))continue
+    const height=ground(px,pz),dx=u*step/(2*l),dz=v*step/(2*l)
+    const tilt=Math.atan2(ground(px-dx,pz-dz)-ground(px+dx,pz+dz),step)
+    b.box(i%3?0xbab29f:0xcac1ac,px,height,pz,.18,.205,step/Math.cos(tilt)-.012,yaw,0,tilt)
+    b.box(0x6f6960,px-s*.19*v/l,height+.012,pz+s*.19*u/l,.22,.018,step,yaw,0,tilt)
+  }
+}
+
+function crosswalk(b:Batch,link:Link,ground:Ground,road:Surface){
+  const {x,z,u,v,l,w,crossing,parking}=link
+  if(crossing===undefined)return
+  const yaw=Math.atan2(u,v)
+  const mx=x+u*crossing/l,mz=z+v*crossing/l
+  const at=b.at(mx,ground(mx,mz),mz,yaw)
+  if(parking){
+    // The curbside row is east of the moving lane on Av. Dom Pedro II.
+    const edge=w/2+1.05
+    for(const s of sides){
+      road.grid(mx+(v*edge+s*10.5*u)/l,mz+(-u*edge+s*10.5*v)/l,2.18,15,yaw,.011,ground)
+      for(let j=0;j<4;j++)at.box(0xe6dfc9,edge,.029,s*(3+5*j),2,.012,.087)
+    }
+  }
+  const count=Math.round(w/.83)
+  for(let i=0;i<count;i++)at.box(0xe6dfce,((i+.5)/count-.5)*w,.027,0,.418,.008,3.34)
+}
+
+function flowerBed(b:Batch,ring:Pair[],ground:Ground){
+  const rng=random(558564711)
+  for(let i=1;i<ring.length;i++){
+    const [x,z]=ring[i-1],[u,v]=ring[i]
+    const length=Math.hypot(x-u,z-v)/100
+    const px=(x+u)/200,pz=(z+v)/200
+    b.box(0xe7dcc5,px,ground(px,pz)+.035,pz,length+.06,.25,.23,Math.atan2(z-v,u-x))
+    const count=Math.ceil(length/.7)
+    for(let j=0;j<count;j++){
+      const t=(j+.5)/count
+      const a=(x+t*(u-x))*.0086+118*.14,c=(z+t*(v-z))*.0086-705.5*.14
+      const shrub=b.at(a,ground(a,c)+.38,c,rng()*pi)
+      for(let n=0;n<3;n++)shrub.add('leaf',0xacb775,0,0,0,1.47,.74,1,n*pi/3)
+      for(let n=0;n<5;n++)shrub.add('blade',n%2?0xe15860:0xffb755,rng()-.5,rng()*.22+.18,rng()-.5,.15,.18,.16)
+    }
+  }
 }
 class Surface {
   vertices:number[]=[]
@@ -240,13 +310,22 @@ export class City {
   last:Pair=[Infinity,Infinity]
   era=''
   lights:Pair[]=[]
+  viewpoints:Pair[]
   roundabout?:T.CatmullRomCurve3
   constructor(public scene:T.Scene,public m:Materials,public blocks:Blocks,public atlas:Streets,public ground:Ground) {
+    this.viewpoints=[...places,...localSights(atlas)].map(p=>p.spawn)
     const circle=atlas.roads.find(r=>r[3]==='w261080654')
     if(circle)this.roundabout=new T.CatmullRomCurve3(circle[1].slice(0,-1).map(([x,z])=>new T.Vector3(x/100,0,z/100)),true)
-    for(const [w,pts,name,,surface] of atlas.roads) for(let i=1;i<pts.length;i++){
+    for(const [w,pts,name,id,surface] of atlas.roads) for(let i=1;i<pts.length;i++){
       const x=pts[i-1][0]/100,z=pts[i-1][1]/100,u=pts[i][0]/100-x,v=pts[i][1]/100-z,l=Math.hypot(u,v)
-      if(l>.1)this.links.push({x,z,u,v,w,l,name,dirt:['unpaved','dirt','ground','sand'].includes(surface??'')})
+      if(l<=.1)continue
+      const link:Link={x,z,u,v,w,l,name,dirt:['unpaved','dirt','ground','sand'].includes(surface??'')}
+      const target=crossings[id]
+      if(target&&distanceTo(link,...target)<1.3){
+        link.crossing=((target[0]-x)*u+(target[1]-z)*v)/l
+        link.parking=id==='w123296162'
+      }
+      this.links.push(link)
     }
   }
   street(x:number,z:number) {
@@ -271,7 +350,7 @@ export class City {
     this.scene.add(group)
     const b=new Batch(), walls=this.walls=new Walls()
     const road=new Surface(),floor=new Surface(),walk=new Surface(),roofs=new Surface()
-    const lawn=new Surface(),water=new Surface(),earth=new Surface()
+    const lawn=new Surface(),water=new Surface(),earth=new Surface(),parking=new Surface(),pool=new Surface()
     this.lights=[]
     floor.grid(Math.round(x/4)*4,Math.round(z/4)*4,640,640,0,-.105,ground)
     for(const [wet,ring] of this.atlas.parks) {
@@ -280,31 +359,58 @@ export class City {
       if(!wet&&ring.some(([u,v])=>u<0&&v>34000&&v<52000))continue
       ;(wet?water:lawn).patch(ring,ground,-.069)
     }
-    for(const [u,v,w,d] of [[-24,352,23,5],[-24,457,23,5],[-5,376,8,32],[-5,428,8,34],
-                             [108,-739,2,19],[158,-265,5,14],[185,-243,5,11]]) {
-      if(Math.hypot(x-u,z-v)<175)lawn.grid(u,v,w,d,0,-.066,ground)
+    for(const [id,kind,ring,surface] of this.atlas.plots){
+      if(kind==='fountain'||!ring.some(([u,v])=>Math.hypot(x-u/100,z-v/100)<276))continue
+      if(id==='w558564711'){
+        // The São Geraldo island is off-centre within the traffic loop.
+        lawn.patch(ring,ground,.13)
+        flowerBed(b,ring,ground)
+      }else if(kind==='swimming_pool'){
+        pool.patch(ring,ground,-.024)
+        for(let j=1;j<ring.length;j++){
+          const [a,c]=ring[j-1],[u,v]=ring[j]
+          const px=(a+u)/200,pz=(c+v)/200,width=Math.hypot(a-u,c-v)/100,angle=Math.atan2(c-v,u-a)
+          b.box(0xd8dbcd,px,ground(px,pz)+.025,pz,width+.29,.16,.36,angle)
+          walls.add(px,pz,width,.36,angle)
+        }
+      }else if(kind==='pitch'){
+        const court=surface==='sand'||surface==='ground'?earth:surface==='concrete'?walk:lawn
+        court.patch(ring,ground,-.058)
+        if(Math.hypot(x-ring[0][0]/100,z-ring[0][1]/100)<185)pitch(b,ring,ground)
+      }else if(kind==='parking')parking.patch(ring,ground,-.057)
+      else lawn.patch(ring,ground,-.062)
     }
+    if(Math.hypot(x-sportsCentre[0],z-sportsCentre[1])<265)sportsHalls(b,walls,ground)
     // Paved paths through Praça Benedito Valadares and its stage.
     if(Math.hypot(x-53,z+21)<222) {
       walk.grid(55,-20,80,5,-.08,-.04,ground)
       walk.grid(53,-21,19,18,-.08,-.032,ground)
-      walk.grid(72,-10,45,6,.006,-.03,ground)
+      walk.grid(70,-9,49,6,.006,-.03,ground)
+      walk.grid(69,-24,4,52,-.09,-.036,ground)
       walk.grid(54,-17,4,91,-.08,-.041,ground)
+      walk.grid(38,-8,22,22,0,-.036,ground)
+      walk.grid(29,-8,25,4,0,-.035,ground)
     }
-    if(this.roundabout&&Math.hypot(x-117,z+702)<180){
-      const center=this.roundabout.points.reduce((p,q)=>p.add(q),new T.Vector3()).divideScalar(this.roundabout.points.length)
-      const island=b.at(center.x,ground(center.x,center.z),center.z)
-      island.add('post',0xe7dcc5,0,.025,0,11.3,.22,11.3)
-      const pts:Pair[]=[]
-      const rng=random(261080654)
-      for(let j=0;j<40;j++){
-        const a=j*pi/20
-        pts.push([(center.x+Math.cos(a)*5.38)*100,(center.z+Math.sin(a)*5.38)*100])
-        const shrub=island.at(Math.cos(a)*4.68,.37,Math.sin(a)*4.68,a)
-        for(let n=0;n<3;n++)shrub.add('leaf',0xacb775,0,0,0,1.47,.74,1,n*pi/3)
-        for(let n=0;n<5;n++)shrub.add('blade',n%2?0xe15860:0xffb755,rng()-.5,rng()*.22+.18,rng()-.5,.15,.18,.16)
+    if(Math.hypot(x+24,z-399)<200){
+      walk.grid(-5,397.4,25,5.8,.013,-.032,ground)
+      walk.grid(-24,397.4,23,3.1,.013,-.028,ground)
+      walk.grid(-8,463,3,42,.02,-.03,ground)
+      walk.grid(-3.8,481.2,11.9,2.7,0,-.03,ground)
+    }
+    if(Math.hypot(x-256,z-667)<175){
+      walk.grid(252,667,3.1,33,-.07,-.036,ground)
+      walk.grid(255,666,37,2.6,.072,-.034,ground)
+      parking.grid(276,605,33,16,-.29,-.057,ground)
+      for(const [i,{at,yaw}] of busBays.entries()){
+        coach(b.at(at[0],ground(...at),at[1],yaw),this.era==='1963',[0x15637b,0x9e4633,0x456b4a][i])
+        walls.add(...at,2.56,10.96,yaw)
       }
-      lawn.patch(pts,ground,.145)
+    }
+    for(const {at,yaw,id} of parkingSpots)walls.add(...at,1.83,id===1?4.6:4.02,yaw)
+    if(Math.hypot(x-170,z+251)<205){
+      walk.grid(166,-259,24,10,.054,-.032,ground)
+      walk.grid(...coretoCentre,10,8,0,-.036,ground)
+      walk.grid(161,-238,3.1,23,-.28,-.03,ground)
     }
     this.near=this.links.filter(p=>distanceTo(p,x,z)<268)
     for(const link of this.near) {
@@ -314,23 +420,25 @@ export class City {
       walk.grid(...args,w+4,l+3.9,angle,-.045,ground,3)
       const surface=dirt?earth:w<=2?walk:road
       surface.grid(...args,w,l+1.35,angle,w<=2?-.018:.009,ground,2.5)
+      if(link.crossing!==undefined&&this.era==='Hoje')crosswalk(b,link,ground,road)
+      if(!dirt&&w>=6&&l>=8&&this.era==='Hoje'&&distanceTo(link,x,z)<110)
+        kerbs(b,link,ground,this.near,x,z)
       if(!dirt&&w>=6&&l>38&&this.era==='Hoje'&&distanceTo(link,x,z)<135) {
         for(let n=6;n<l-6;n+=7) {
+          if(link.crossing!==undefined&&Math.abs(link.crossing-n)<4)continue
           const px=a+u*n/l,pz=c+v*n/l
           const rise=ground(px+u/l,pz+v/l)-ground(px-u/l,pz-v/l)
           b.box(0xe5cc87,px,ground(px,pz)+.028,pz,.112,.011,2.61,angle,0,-Math.atan(rise*.5))
         }
       }
     }
-    for(const [geom,mat] of [[lawn,this.m.grass],[water,this.m.water],[earth,this.m.soil]] as const)
+    for(const [geom,mat] of [[lawn,this.m.grass],[water,this.m.water],[pool,this.m.pool],[earth,this.m.soil],[parking,this.era==='Hoje'?this.m.tar:this.m.stone]] as const)
       if(geom.indices.length)group.add(geom.mesh(mat))
     group.add(floor.mesh(this.m.stone),walk.mesh(this.m.paving),road.mesh(this.era==='Hoje'?this.m.tar:this.m.stone))
     const near=(u:number,v:number,r=155)=>Math.hypot(x-u,z-v)<r
     const onStreet=(u:number,v:number,pad=0)=>this.near.some(p=>distanceTo(p,u,v)<p.w/2+pad)
     const reserved=(u:number,v:number,r:number)=>
-      [[117,-745,17,26],[-24,397,9,52],[136,-8,26,15],[172,-287,10,22],[132,-273,13,15],
-       [53,-21,7,7],[196,-236,5,5],[117,-703,25,15],[55,-25,33,33],[-6,397,16,47]].some(
-        ([cx,cz,w,d])=>Math.abs(u-cx)<w+r&&Math.abs(v-cz)<d+r)
+      reservedLots.some(([cx,cz,w,d])=>Math.abs(u-cx)<w+r&&Math.abs(v-cz)<d+r)
     const cx=Math.floor(x/128),cz=Math.floor(z/128)
     for(let i=cx-2;i<=cx+2;i++) for(let j=cz-2;j<=cz+2;j++) {
       for(const record of this.blocks.cells[`${i}:${j}`]??[]) {
@@ -393,14 +501,19 @@ export class City {
     for(const [u,v,h,fl] of [
       [96,-696,14,0],[101,-714,9,0],[137,-711,11,1],[136,-736,8,0],[106,-762,10,1],
       [100,-728,8,1],[84,-735,12,0],[80,-704,11,0],[95,-675,8,1],[157,-691,10,0],
-      [-2,385,9,1],[1,414,12,0],[-3,427,11,1],[15,396,10,0],[-7,373,9,0],[105,-16,6,0],[105,0,6,0],
-      [89,-26,9,0],[86,5,9,1],[40,-15,9,0],[66,-15,8,1],[158,-248,9,1],[186,-258,8,0]
+      [-2,385,9,1],[1,414,12,0],[-3,427,11,1],[15,396,10,0],[-7,379,7,0],[105,-17,4.7,0],[104,-2,4.7,0],
+      [89,-28,9,0],[86,5,9,1],[35,-20,9,0],[66,-34,8,1],[156,-243,8,0],[190,-254,8,0],
+      [32,-38,9,0],[39,-45,8,1],[49,-44,7,0],[57,-48,9,0],[75,-55,8,0],[80,-41,11,0],
+      [35,9,7,1],[61,11,9,0],[76,13,8,0],[31,-24,10,0],[42,-30,8,0],
+      [154,-218,8,0],[158,-283,9,0],[97,-755,8,0],[163,-263,5.3,0],
+      [-5,454,8,0],[6,461,7,0],[-6,495,9,1],[6,495,7,0],[245,661,7,0],[262,660,6,1],[270,672,8,0],
+      [35,-57,8,0],[55,-56,9,0],[78,-53,8,0],[30,19,9,0],[53,18,8,0],[81,18,9,0]
     ])addTree(u,v,h,!!fl)
-    for(const [u,v,h] of [[103,-727,7.5],[101,-741,8.6],[135,-729,8.2],[-6,378,7],[-6,386,6.5],[-6,412,7.6],[-6,425,7.3],[174,-225,8],[73,-42,6.8],[97,-36,6.7]]) {
+    for(const [u,v,h] of [[103,-727,7.5],[101,-741,8.6],[135,-729,8.2],[-6,370,7],[-6,386,6.5],[-6,412,7.6],[-6,425,7.3],[158,-285,10],[73,-42,6.8],[90,-36,6.7],[245,674,6.5],[264,674,7],[76,644,6.4],[84,644,6.3],[92,644,6.7]]) {
       if(!near(u,v,95))continue
       palm(b.at(u,ground(u,v),v),h);walls.add(u,v,.36,.36)
     }
-    for(const [u,v] of [[138,-717],[98,-708],[90,-726],[-4,390],[-4,408],[-6,420],[80,-23],[68,-14],[186,-245],[159,-247]]) {
+    for(const [u,v] of [[138,-717],[98,-708],[90,-726],[-4,390],[-4,408],[-6,420],[80,-23],[66,-31],[186,-245],[159,-247]]) {
       if(!near(u,v))continue
       const planter=b.at(u,ground(u,v),v)
       planter.add('post',0xa8896a,0,.22,0,2.96,.58,2.96)
@@ -413,7 +526,7 @@ export class City {
       }
       walls.add(u,v,2.66,2.66)
     }
-    for(const [u,v] of [[109,-717],[133,-721],[102,-701],[140,-700],[-7,388],[-7,407],[101,2],[101,-18],[163,-263],[181,-263],[64,-11],[145,-249]]) {
+    for(const [u,v] of [[109,-717],[133,-721],[102,-701],[140,-700],[-7,388],[-7,407],[104,4],[106,-22],[161,-261],[181,-263],[64,-11],[145,-249],[27,-13],[47,2],[248,664],[261,668],[-10,478],[68,640],[97,644]]) {
       if(!near(u,v))continue
       lamp(b.at(u,ground(u,v),v));walls.add(u,v,.24,.24);this.lights.push([u,v])
     }
@@ -429,7 +542,9 @@ export class City {
         const side=rng()<.5?1:-1
         const px=a+(u*n+v*side*(w/2+1.18))/l,pz=c+(v*n-u*side*(w/2+1.18))/l
         if(!near(px,pz,118)||walls.blocked(px,pz)||reserved(px,pz,1)||onStreet(px,pz,.48))continue
-        if(places.some(p=>Math.hypot(px-p.spawn[0],pz-p.spawn[1])<7))continue
+        if(link.crossing!==undefined&&Math.abs(n-link.crossing)<(link.parking?22:4))continue
+        if(px>69&&px<90&&v>0&&(Math.abs(pz-425)<6||Math.abs(pz-382)<6))continue
+        if(this.viewpoints.some(([x,z])=>Math.hypot(px-x,pz-z)<7))continue
         if(n%3<1){lamp(b.at(px,ground(px,pz),pz));this.lights.push([px,pz])}
         else addTree(px,pz,5.2+rng()*4.9,rng()<.15)
       }
