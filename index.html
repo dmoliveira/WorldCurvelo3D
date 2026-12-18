@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#111b19">
+    <meta name="description" content="Um passeio em primeira pessoa pelas ruas, praças e memórias de Curvelo, Minas Gerais.">
+    <meta property="og:image" content="https://dmoliveira.github.io/WorldCurvelo3D/art/saogeraldo.webp">
+    <link rel="preload" href="./art/saogeraldo.webp" as="image" fetchpriority="high">
+    <link rel="icon" href="./sun.svg">
+    <title>Curvelo · Minas Gerais, Brasil</title>
+  </head>
+  <body>
+    <canvas id="world" aria-label="Curvelo em primeira pessoa" hidden></canvas>
+    <section id="home" aria-label="Menu principal">
+      <div id="covers" aria-hidden="true">
+        <img class="shown" src="./art/saogeraldo.webp" alt="" fetchpriority="high">
+        <img src="./art/estacao.webp" alt="" fetchpriority="low">
+        <img src="./art/virginia.webp" alt="" fetchpriority="low">
+      </div>
+      <div class="veil"></div>
+      <div id="dust" aria-hidden="true"></div>
+      <main>
+        <div class="identity">
+          <img src="./crest.svg" class="crest" alt="">
+          <h1>Curvelo</h1>
+          <div class="subtitle">Minas Gerais <span>◆</span> Brasil</div>
+        </div>
+        <nav>
+          <button id="play" class="gold"><i data-i="Play"></i>Iniciar jornada</button>
+          <button data-open="map"><i data-i="Map"></i>Mapa da cidade</button>
+          <button data-open="controls"><i data-i="Gamepad2"></i>Controles</button>
+          <button data-open="settings"><i data-i="Settings"></i>Configurações</button>
+        </nav>
+      </main>
+      <div class="location">
+        <button id="current"><i data-i="MapPin"></i><span aria-live="polite">Basílica de São Geraldo</span></button>
+        <button class="round" id="prev" aria-label="Local anterior"><i data-i="ChevronLeft"></i></button>
+        <button class="round" id="next" aria-label="Próximo local"><i data-i="ChevronRight"></i></button>
+      </div>
+    </section>
+    <section id="hud" hidden>
+      <div id="district"><i data-i="MapPin"></i><div><strong id="street"></strong><small id="region"></small></div></div>
+      <div class="reticle"></div>
+      <button id="interact" class="chip" hidden></button>
+      <div id="hint" class="chip"></div>
+      <div class="touch">
+        <div id="stick"><span></span></div>
+        <button class="round" id="jump" aria-label="Pular"><i data-i="ArrowUp"></i></button>
+        <button class="round" id="run" aria-label="Mudar velocidade"><i data-i="Footprints"></i></button>
+      </div>
+    </section>
+    <div class="utilities">
+      <button class="round ingame" data-open="map" aria-label="Mapa da cidade"><i data-i="Map"></i></button>
+      <button class="round" id="sound" aria-label="Ativar som" title="Ativar som"></button>
+      <button class="round" id="full" aria-label="Tela cheia" title="Tela cheia"><i data-i="Maximize"></i></button>
+      <button class="round ingame" data-open="pause" aria-label="Pausar"><i data-i="Pause"></i></button>
+    </div>
+    <footer>
+      <button id="version" data-open="about" title="Sobre e créditos"></button><span></span>
+      <a href="https://github.com/dmoliveira/WorldCurvelo3D" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .35a7.85 7.85 0 0 0-2.48 15.30c.4.07.54-.17.54-.38v-1.46c-2.21.48-2.68-.94-2.68-.94-.36-.92-.88-1.16-.88-1.16-.72-.5.06-.49.06-.49.8.06 1.22.83 1.22.83.72 1.22 1.88.87 2.33.67.07-.52.28-.87.5-1.07-1.77-.2-3.62-.87-3.62-3.93 0-.87.31-1.58.82-2.14-.08-.2-.35-1.02.08-2.11 0 0 .67-.21 2.19.82a7.59 7.59 0 0 1 3.99 0c1.52-1.03 2.19-.82 2.19-.82.43 1.09.16 1.91.08 2.11.51.56.82 1.27.82 2.14 0 3.07-1.86 3.73-3.63 3.92.29.25.54.74.54 1.5v2.13c0 .21.14.46.55.38A7.85 7.85 0 0 0 8 .35Z"/></svg>
+        GitHub</a><span></span>Made by Diego Marinho
+    </footer>
+    <dialog>
+      <button class="close round" aria-label="Fechar"><i data-i="X"></i></button>
+      <article id="panel"></article>
+    </dialog>
+    <div id="loading" hidden><img src="./crest.svg" alt=""><span role="status">Preparando a cidade…</span><progress></progress></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

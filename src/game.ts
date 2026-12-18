@@ -1,0 +1,289 @@
+import * as T from 'three'
+import {City, elevation, type Blocks} from './city'
+import {clamp,materials,pi,random,Walls,type Materials} from './kit'
+import {landmarks} from './landmarks'
+import {data,distance,places,prefs,streets,type Pair,type Streets} from './places'
+
+const el=(id:string)=>document.getElementById(id)!
+const mobile=matchMedia('(pointer:coarse)').matches
+const input=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ShiftRight','ControlLeft','ControlRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'])
+export class Game {
+  static async create(canvas:HTMLCanvasElement,open:(name:string)=>void,discover:(i:number)=>void) {
+    const resources=await Promise.all([materials(),data<Blocks>('blocks'),streets()])
+    const game=new Game(canvas,open,discover,...resources)
+    game.models=await landmarks(game.scene,game.m,game.city.ground,game.walls)
+    game.setup()
+    return game
+  }
+  scene=new T.Scene()
+  camera=new T.PerspectiveCamera(65,1,.06,390)
+  renderer:T.WebGLRenderer
+  sun=new T.DirectionalLight()
+  sky=new T.HemisphereLight(0xfffaff,0xffd9af)
+  lamp=new T.PointLight(0xffc181,0,15)
+  lightDirection=new T.Vector3()
+  rain:T.LineSegments
+  city:City
+  walls=new Walls()
+  models:T.Group[]=[]
+  active=false
+  audible=false
+  position:Pair=[0,0]
+  yaw=0
+  pitch=0
+  height=0
+  vy=0
+  stride=0
+  keys=new Set<string>()
+  touch:Pair=[0,0]
+  pace=0
+  fast=false
+  lastShift=0
+  lastTime=0
+  ticks=0
+  frame=0
+  hintTimer=0
+  target=-1
+  lastHUD=0
+  lastShadow:Pair=[Infinity,Infinity]
+  constructor(public canvas:HTMLCanvasElement,public open:(name:string)=>void,public discover:(i:number)=>void,
+              public m:Materials,blocks:Blocks,atlas:Streets) {
+    this.renderer=new T.WebGLRenderer({canvas,antialias:!mobile,powerPreference:'high-performance'})
+    this.renderer.toneMapping=T.ACESFilmicToneMapping
+    this.renderer.shadowMap.enabled=true
+    this.renderer.shadowMap.type=T.PCFShadowMap
+    this.renderer.shadowMap.autoUpdate=false
+    this.scene.background=m.sky
+    this.scene.environment=m.sky
+    this.scene.fog=new T.FogExp2(0xffe4bf,.007)
+    this.scene.add(this.sky,this.sun,this.sun.target,this.lamp)
+    this.sun.castShadow=true
+    const shadow=this.sun.shadow
+    Object.assign(shadow.camera,{near:2,far:221,left:-55,right:55,top:55,bottom:-55})
+    shadow.camera.updateProjectionMatrix()
+    shadow.normalBias=.033;shadow.bias=-.00019;shadow.radius=2.35
+    this.city=new City(this.scene,m,blocks,atlas,elevation(blocks.terrain))
+    const rng=random(14), positions=[]
+    for(let i=0;i<1300;i++){
+      const x=rng()*30-15,y=rng()*18-9,z=rng()*30-15
+      positions.push(x,y,z,x+.05,y+.45,z)
+    }
+    const drops=new T.BufferGeometry()
+    drops.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+    this.rain=new T.LineSegments(drops,new T.LineBasicMaterial({color:0xe0ebff,transparent:true,opacity:.32}))
+    this.scene.add(this.rain)
+  }
+  sound(on:boolean){this.audible=on}
+  light() {
+    const wet=prefs.weather==='Chuva',night=prefs.time==='Noite'
+    const [x,y,z]=prefs.time==='Manhã'?[.89,.55,-.27]:prefs.time==='Meio-dia'?[.12,1,-.45]:[-.94,.64,.51]
+    this.lightDirection.set(x,y,z).normalize()
+    this.scene.backgroundRotation.y=Math.atan2(-x,-z)
+    this.scene.backgroundIntensity=night?.033:wet?.77:1.05
+    this.scene.environmentIntensity=night?.08:wet?.55:.5
+    this.sky.intensity=night?.27:wet?1.56:1.24
+    this.sky.color.set(night?0x8ba6f8:0xfffaff)
+    this.sun.intensity=night?.79:wet?1.1:3.72
+    this.sun.color.set(night?0xadc9ff:wet?0xfff5ed:prefs.time==='Tarde'?0xffdeb1:0xfff1d8)
+    this.m.lamp.emissiveIntensity=night?4:.4
+    this.lamp.intensity=night?46:0
+    this.m.stone.roughness=this.m.paving.roughness=this.m.tar.roughness=wet?.2:.82
+    this.rain.visible=wet
+    this.scene.fog=new T.FogExp2(night?0x172641:wet?0xa1b0b6:0xffe7bd,wet?.013:.0075)
+    this.renderer.toneMappingExposure=1.04
+    const size=prefs.quality==='Leve'?1024:2048
+    if(this.sun.shadow.mapSize.x!==size) {
+      this.sun.shadow.map?.dispose()
+      this.sun.shadow.map=null
+      this.sun.shadow.mapSize.set(size,size)
+    }
+    this.lastShadow=[Infinity,Infinity]
+  }
+  resize() {
+    this.camera.aspect=innerWidth/innerHeight
+    this.camera.fov=this.camera.aspect<1?77:63
+    this.camera.updateProjectionMatrix()
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio,prefs.quality==='Leve'?.84:1.5))
+    this.renderer.setSize(innerWidth,innerHeight,false)
+  }
+  travel(index:number) {
+    const place=places[index]
+    this.position=[...place.spawn]
+    this.yaw=Math.atan2(this.position[0]-place.entry[0],this.position[1]-place.entry[1])
+    this.pitch=place.pitch
+    this.height=this.vy=this.stride=0
+    this.city.update(...this.position)
+    this.lastHUD=0
+    this.hint(mobile?'Arraste para olhar · Use o controle para andar':'WASD  Caminhar　·　Shift  Correr　·　E  Interagir　·　M  Mapa　·　Esc  Pausar',6500)
+  }
+  hint(message:string,ms=2400) {
+    const label=el('hint')
+    label.textContent=message
+    label.hidden=false
+    clearTimeout(this.hintTimer)
+    this.hintTimer=window.setTimeout(()=>{label.hidden=true},ms)
+  }
+  clearInput() {
+    this.keys.clear();this.touch=[0,0];this.fast=false
+    el('stick').firstElementChild!.removeAttribute('style')
+  }
+  pause() {
+    this.active=false
+    cancelAnimationFrame(this.frame)
+    this.clearInput()
+    if(document.pointerLockElement)document.exitPointerLock()
+  }
+  resume() {
+    if(this.active)return
+    this.active=true
+    this.resize();this.light()
+    this.lastTime=performance.now()
+    this.ticks=0
+    this.draw(this.lastTime)
+  }
+  setup() {
+    const interact=()=>{
+      if(!this.active)return
+      if(this.target>=0) this.discover(this.target)
+      else this.hint('Aproxime-se de um ponto histórico para interagir.')
+    }
+    el('interact').onclick=interact
+    window.addEventListener('resize',()=>{if(this.active)this.resize()})
+    window.addEventListener('blur',()=>this.clearInput())
+    window.addEventListener('keydown',e=>{
+      if(!this.active||e.metaKey||e.altKey)return
+      if(input.has(e.code))e.preventDefault()
+      if(e.repeat)return
+      if(e.code==='Escape'||e.code==='KeyP')this.open('pause')
+      if(e.code==='KeyE')interact()
+      if(e.code==='Space')this.jump()
+      if(e.key==='Shift'){
+        this.fast=e.timeStamp-this.lastShift<370
+        this.lastShift=e.timeStamp
+      }
+      this.keys.add(e.code)
+    })
+    window.addEventListener('keyup',e=>this.keys.delete(e.code))
+    let drag:number|undefined,dx=0,dy=0,dragged=false
+    const look=(x:number,y:number)=>{
+      this.yaw-=x*prefs.sensitivity*.0027
+      this.pitch=clamp(this.pitch-y*prefs.sensitivity*.0027,-1.44,1.44)
+    }
+    this.canvas.onpointerdown=e=>{
+      if(!this.active||document.pointerLockElement||drag!==undefined)return
+      this.canvas.setPointerCapture(e.pointerId)
+      drag=e.pointerId;dx=e.clientX;dy=e.clientY;dragged=false
+    }
+    this.canvas.onpointermove=e=>{
+      if(e.pointerId!==drag||!this.active)return
+      look((e.clientX-dx)*(mobile?1.8:1),(e.clientY-dy)*(mobile?1.8:1))
+      dx=e.clientX;dy=e.clientY;dragged=true
+    }
+    this.canvas.onpointerup=e=>{
+      if(drag!==e.pointerId)return
+      drag=undefined
+      if(!dragged&&e.pointerType==='mouse'&&this.canvas.requestPointerLock) {
+        Promise.resolve(this.canvas.requestPointerLock()).catch(()=>this.hint('Arraste para olhar ao redor.'))
+      }
+    }
+    this.canvas.onpointercancel=()=>{drag=undefined}
+    document.addEventListener('mousemove',e=>{
+      if(this.active&&document.pointerLockElement===this.canvas)look(e.movementX,e.movementY)
+    })
+    document.addEventListener('pointerlockchange',()=>{
+      if(this.active&&!document.pointerLockElement)this.open('pause')
+    })
+    const stick=el('stick')
+    const move=(e:PointerEvent)=>{
+      if(!stick.hasPointerCapture(e.pointerId))return
+      const rect=stick.getBoundingClientRect()
+      const x=e.clientX-rect.left-rect.width/2,y=e.clientY-rect.top-rect.height/2
+      const len=Math.max(35,Math.hypot(x,y))
+      this.touch=[x/len,y/len]
+      stick.firstElementChild!.setAttribute('style',`transform:translate(${35*x/len}px,${35*y/len}px)`)
+    }
+    stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);move(e)}
+    stick.onpointermove=move
+    stick.onlostpointercapture=()=>this.clearInput()
+    el('jump').onclick=()=>this.jump()
+    el('run').onclick=()=>{
+      this.pace=(this.pace+1)%3
+      this.hint(['Caminhar','Correr','Disparada'][this.pace],1050)
+    }
+  }
+  jump() {
+    if(this.height===0) this.vy=4.6
+  }
+  step(dt:number) {
+    const key=(k:string)=>Number(this.keys.has(k))
+    this.yaw+=(key('ArrowLeft')-key('ArrowRight'))*dt*1.91
+    this.pitch=clamp(this.pitch+(key('ArrowUp')-key('ArrowDown'))*dt*1.39,-1.44,1.44)
+    const shift=key('ShiftLeft')||key('ShiftRight')
+    const sprint=key('ControlLeft')||key('ControlRight')||shift&&this.fast
+    const speed=sprint||this.pace===2?5.8:shift||this.pace===1?3.2:1.6
+    const sx=key('KeyD')-key('KeyA')+this.touch[0],sz=key('KeyS')-key('KeyW')+this.touch[1]
+    const ds=dt*speed/Math.max(1,Math.hypot(sx,sz))
+    const cos=Math.cos(this.yaw),sin=Math.sin(this.yaw)
+    const [x,z]=this.position
+    const u=clamp(x+(cos*sx+sin*sz)*ds,-1640,1960)
+    const v=clamp(z+(cos*sz-sin*sx)*ds,-2160,1620)
+    const blocked=(a:number,b:number)=>this.walls.blocked(a,b)||this.city.walls.blocked(a,b)
+    if(!blocked(u,z))this.position[0]=u
+    if(!blocked(this.position[0],v))this.position[1]=v
+    this.vy-=11.5*dt
+    this.height=Math.max(0,this.height+this.vy*dt)
+    if(!this.height){
+      this.vy=0
+      this.stride+=Math.hypot(this.position[0]-x,this.position[1]-z)*4.3
+    }
+  }
+  hud() {
+    let nearest=Infinity,id=0
+    places.forEach(({entry},i)=>{
+      const d=distance(this.position,entry)
+      if(d<nearest){nearest=d;id=i}
+    })
+    this.target=nearest<5.6?id:-1
+    const prompt=el('interact')
+    prompt.hidden=this.target<0
+    if(!prompt.hidden)prompt.textContent=`${mobile?'':'[ E ]  '}Conhecer ${places[id].name}`
+    el('street').textContent=nearest<45?places[id].name:this.city.street(...this.position)
+    el('region').textContent=nearest<45?places[id].square:'Curvelo · Minas Gerais'
+  }
+  draw=(now:number)=>{
+    if(!this.active)return
+    const dt=Math.min(.115,Math.max(0,(now-this.lastTime)/1000))
+    this.lastTime=now
+    this.ticks+=dt
+    while(this.ticks>=1/60) {this.step(1/60);this.ticks-=1/60}
+    const [x,z]=this.position
+    this.city.update(x,z)
+    const ground=this.city.ground(x,z)
+    const localZ=Math.sin(.2)*(x-117)+Math.cos(.2)*(z+745)
+    const stairs=Math.abs(Math.cos(.2)*(x-117)-Math.sin(.2)*(z+745))<11.8 && localZ>21 ? clamp((24.1-localZ)*.46,0,1.12):0
+    const indoors=(x>112&&x<160&&Math.abs(z+8)<13)||(Math.abs(x+24.2)<6.8&&Math.abs(z-397)<48)
+    this.camera.position.set(x,ground+1.62+this.height+stairs+(prefs.bob?Math.sin(this.stride)*.032:0),z)
+    this.camera.rotation.set(this.pitch,this.yaw,0,'YXZ')
+    if(distance(this.position,this.lastShadow)>14){
+      this.lastShadow=[x,z]
+      this.sun.target.position.set(x,ground,z)
+      this.sun.position.copy(this.sun.target.position).addScaledVector(this.lightDirection,106)
+      for(const g of this.models)g.visible=Math.hypot(x-g.position.x,z-g.position.z)<258
+      this.renderer.shadowMap.needsUpdate=true
+    }
+    this.lamp.position.set(x,ground+4,z)
+    this.rain.visible=prefs.weather==='Chuva'&&!indoors
+    if(this.rain.visible){
+      this.rain.position.copy(this.camera.position)
+      const attr=this.rain.geometry.getAttribute('position')
+      for(let i=0;i<attr.count;i+=2){
+        const y=(attr.getY(i)+27-dt*18)%18-9
+        attr.setY(i,y);attr.setY(i+1,y+.45)
+      }
+      attr.needsUpdate=true
+    }
+    if(now-this.lastHUD>140||!this.lastHUD){this.hud();this.lastHUD=now}
+    this.renderer.render(this.scene,this.camera)
+    this.frame=requestAnimationFrame(this.draw)
+  }
+}

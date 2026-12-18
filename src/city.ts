@@ -1,0 +1,240 @@
+import * as T from 'three'
+import {Batch,clamp,pi,random,Walls,type Materials} from './kit'
+import {type Pair, type Streets,places} from './places'
+import type {Ground} from './landmarks'
+
+export type Blocks = {terrain:number[][],cells:Record<string,number[][]>}
+const foundations=[
+  [117,-745,40,62],[-24,397,38,64],[112,-8,58,39],[157,-270,53,56],[53,-21,25,26],
+]
+export function elevation(grid:number[][]):Ground {
+  const sample=(x:number,z:number)=>{
+    const u=clamp((x+1680)/20,0,183.999), v=clamp((z+2200)/20,0,192.999)
+    const i=Math.floor(u), j=Math.floor(v), a=u-i,b=v-j
+    return ((1-b)*((1-a)*grid[j][i]+a*grid[j][i+1])+b*((1-a)*grid[j+1][i]+a*grid[j+1][i+1]))*.01
+  }
+  const flats=foundations.map(([x,z,w,d])=>[x,z,w,d,sample(x,z)])
+  return (x,z)=>{
+    const h=sample(x,z)
+    for(const [u,v,w,d,target] of flats) {
+      const dist=Math.max(Math.abs(x-u)-w,Math.abs(z-v)-d)
+      if(dist<27)return T.MathUtils.lerp(target,h,T.MathUtils.smoothstep(dist,0,27))
+    }
+    return h
+  }
+}
+const pastel=[0xebb784,0xffedce,0xe6ebdc,0xf0d18e,0x8bb5ad,0xd9a48b,0xa4b8bd,0xfff5de]
+const trims=[0x445d51,0x744437,0x354f5a,0x447886,0x926343,0x9e5639]
+const sides=[-1,1]
+function house(base:Batch,w:number,d:number,seed:number,detail:boolean) {
+  const rng=random(seed*17+51)
+  const trim=trims[seed%trims.length], color=pastel[seed%pastel.length]
+  const floors=seed%12===0?3:seed%4===0?2:1
+  const h=3.9+(floors-1)*3.26+rng()*.6
+  base.add('wall',color,0,h/2-.7,0,w,h+1.4,d)
+  const slope=Math.min(.38,4/d)
+  for(const s of sides) base.add('roof',0xffe5d1,0,h+d*slope/4,s*d*.25,w+.65,.19,Math.hypot(d/2,d*slope/2)+.7,0,0,s*slope)
+  base.add('gable',color,0,h+d*slope/4,0,d,d*slope/2,w,pi/2)
+  if(!detail)return
+  base.box(trim,0,.2,0,w+.16,.69,d+.16)
+  base.box(0xffebca,0,h-.21,0,w+.29,.22,d+.29)
+  for(let j=0;j<4;j++) {
+    const width=j%2?d:w
+    const side=base.at(0,0,0,j*pi/2).at(0,0,(j%2?w:d)/2)
+    const count=clamp(Math.floor(width/2.55),1,10)
+    for(let i=0;i<count;i++) {
+      const x=(i+.5-count*.5)*width/count
+      for(let floor=0;floor<floors;floor++) {
+        const door=!floor&&i===Math.floor(count/2)
+        const y=3.26*floor+(door?1.43:1.97)
+        const height=door?2.95:1.82
+        side.box(0xffeac3,x,y,.04,1.57,height+.27,.18)
+        side.box(trim,x,y,.14,1.34,height,.12)
+        side.box(0xfff1ce,x,y+height/2+.18,.16,1.78,.13,.39)
+        if(!door) {
+          side.add('glass',0x273e44,x,y,.22,1.13,1.59,.05)
+          side.box(trim,x,y,.26,.079,1.63,.04)
+          side.box(trim,x,y+.33,.26,1.14,.085,.04)
+          side.box(0xf4e4c1,x,y-.94,.23,1.56,.12,.38)
+        } else for(const s of sides) side.box(0x573525,x+s*.31,y,.22,.5,2.46,.055)
+      }
+    }
+    for(const s of sides)side.box(trim,s*(width/2-.12),h/2,.04,.24,h,.16)
+    if(seed%3===0 && count>1){
+      side.box(trim,0,3.22,.84,width+.21,.09,1.83,0,0,.21)
+      side.box(trim,0,2.94,1.72,width+.19,.25,.12)
+      for(let i=0;i<width-.38;i+=.51)side.box(0xffe4b9,i-width/2+.25,3.275,.84,.22,.035,1.83,0,0,.21)
+    }
+  }
+}
+function tree(b:Batch,h:number,flower:boolean,seed:number) {
+  const rng=random(seed)
+  const bark=0x5a402e
+  b.add('trunk',bark,0,h*.242,0,h*.083,h*.53,h*.083)
+  for(let i=0;i<7;i++) {
+    const a=i*2.4, fork=b.at(0,0,0,a)
+    const y=.36+rng()*.19
+    fork.add('trunk',bark,h*.095,h*y,0,h*.038,h*.36,h*.038,0,-.67)
+    const crown=fork.at(h*.17,h*(y+.32),0)
+    for(let j=0;j<4;j++) {
+      const width=h*(.45+rng()*.18)
+      crown.add(flower?'ipe':'leaf',flower?0xffcf72:0xa79f72,0,rng()*.9,0,width,width,1,rng()+j*pi/4,rng()-.85,rng()-.5)
+    }
+  }
+}
+function lamp(b:Batch) {
+  const iron=0x25332e
+  b.add('post',iron,0,1.92,0,.113,3.84,.113)
+  for(const [d,y,h] of [[.43,.12,.25],[.27,.5,.86],[.31,.91,.15],[.19,1.17,.24],[.23,3.57,.3],[.5,3.81,.14]])
+    b.add('post',iron,0,y,0,d,h,d)
+  b.add('light',0xffebac,0,4.19,0,.4,.7,.4)
+  for(const s of sides) for(const k of sides)b.box(iron,s*.205,4.19,k*.205,.048,.72,.048)
+  b.add('spire',iron,0,4.75,0,.92,.46,.92)
+  b.add('ball',iron,0,5.01,0,.11,.18,.11)
+}
+function bench(b:Batch) {
+  for(const s of sides){
+    b.box(0x263833,s*.82,.25,0,.082,.5,.55)
+    b.box(0x263833,s*.82,.68,-.29,.069,.82,.08,0,0,-.17)
+  }
+  for(let i=0;i<4;i++) {
+    b.box(0x97633a,0,.5,i*.15-.24,2.18,.068,.138)
+    b.box(0x97633a,0,.635+i*.13,-.235-i*.022,2.18,.108,.069,0,0,-.17)
+  }
+}
+
+type Link={x:number,z:number,u:number,v:number,w:number,l:number,name:string|null}
+function distanceTo(link:Link,x:number,z:number) {
+  const {x:a,z:b,u,v,l}=link
+  const t=clamp(((x-a)*u+(z-b)*v)/(l*l),0,1)
+  return Math.hypot(x-a-u*t,z-b-v*t)
+}
+class Surface {
+  vertices:number[]=[]
+  uv:number[]=[]
+  indices:number[]=[]
+  // All slabs sample the same height field, including at tile boundaries.
+  grid(x:number,z:number,w:number,d:number,angle:number,offset:number,ground:Ground,step=4) {
+    const n=Math.ceil(w/step),m=Math.ceil(d/step)
+    const cos=Math.cos(angle),sin=Math.sin(angle)
+    for(let j=0;j<=m;j++)for(let i=0;i<=n;i++) {
+      const a=w*(i/n-.5),b=d*(j/m-.5)
+      const px=x+cos*a+sin*b,pz=z-sin*a+cos*b
+      const k=this.vertices.length/3
+      this.vertices.push(px,ground(px,pz)+offset,pz)
+      this.uv.push(px,-pz)
+      if(i&&j)this.indices.push(k-n-2,k-1,k,k-n-2,k,k-n-1)
+    }
+  }
+  mesh(mat:T.Material) {
+    const geo=new T.BufferGeometry()
+    geo.setAttribute('position',new T.Float32BufferAttribute(this.vertices,3))
+    geo.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2))
+    geo.setIndex(this.indices);geo.computeVertexNormals()
+    const mesh=new T.Mesh(geo,mat)
+    mesh.receiveShadow=true
+    return mesh
+  }
+}
+export class City {
+  links:Link[]=[]
+  near:Link[]=[]
+  scenery=new T.Group()
+  walls=new Walls()
+  last:Pair=[Infinity,Infinity]
+  constructor(public scene:T.Scene,public m:Materials,public blocks:Blocks,atlas:Streets,public ground:Ground) {
+    for(const [w,pts,name] of atlas.roads) for(let i=1;i<pts.length;i++){
+      const x=pts[i-1][0]/100,z=pts[i-1][1]/100,u=pts[i][0]/100-x,v=pts[i][1]/100-z,l=Math.hypot(u,v)
+      if(l>.1)this.links.push({x,z,u,v,w,l,name})
+    }
+  }
+  street(x:number,z:number) {
+    let name='Curvelo',best=60
+    for(const link of this.near){
+      if(!link.name)continue
+      const d=distanceTo(link,x,z)
+      if(d<best){name=link.name;best=d}
+    }
+    return name
+  }
+  update(x:number,z:number) {
+    if(Math.hypot(x-this.last[0],z-this.last[1])<48)return
+    this.last=[x,z]
+    this.scene.remove(this.scenery)
+    this.scenery.traverse(obj=>{
+      if(obj instanceof T.InstancedMesh)obj.dispose()
+      else if(obj instanceof T.Mesh)obj.geometry.dispose()
+    })
+    const group=this.scenery=new T.Group(), ground=this.ground
+    this.scene.add(group)
+    const b=new Batch(), walls=this.walls=new Walls()
+    const road=new Surface(),floor=new Surface(),walk=new Surface()
+    floor.grid(Math.round(x/4)*4,Math.round(z/4)*4,640,640,0,-.105,ground)
+    this.near=this.links.filter(p=>distanceTo(p,x,z)<268)
+    for(const link of this.near) {
+      const {x:a,z:c,u,v,l,w}=link
+      const angle=Math.atan2(u,v)
+      const args=[a+u/2,c+v/2] as const
+      walk.grid(...args,w+4,l+3.9,angle,-.045,ground,3)
+      road.grid(...args,w,l+1.35,angle,.009,ground,2.5)
+    }
+    group.add(floor.mesh(this.m.stone),walk.mesh(this.m.paving),road.mesh(this.m.tar))
+    const near=(u:number,v:number,r=155)=>Math.hypot(x-u,z-v)<r
+    const onStreet=(u:number,v:number,pad=0)=>this.near.some(p=>distanceTo(p,u,v)<p.w/2+pad)
+    const reserved=(u:number,v:number,r:number)=>
+      [[117,-745,17,26],[-24,397,9,52],[136,-8,26,15],[172,-287,10,22],[132,-259,13,15],
+       [53,-21,7,7],[196,-236,5,5],[117,-703,25,15],[55,-25,33,33],[-6,397,16,47]].some(
+        ([cx,cz,w,d])=>Math.abs(u-cx)<w+r&&Math.abs(v-cz)<d+r)
+    const cx=Math.floor(x/128),cz=Math.floor(z/128)
+    for(let i=cx-2;i<=cx+2;i++) for(let j=cz-2;j<=cz+2;j++) {
+      for(const [px,pz,width,depth,rot,id] of this.blocks.cells[`${i}:${j}`]??[]) {
+        const u=px/100,v=pz/100,w=width/100,d=depth/100,angle=-rot/1000
+        if(!near(u,v,245)||reserved(u,v,Math.hypot(w,d)/2)||onStreet(u,v,.75))continue
+        const cos=Math.cos(angle),sin=Math.sin(angle)
+        // Shrink road-facing setbacks so an estimated roof cannot seal the street.
+        let scale=1
+        for(const l of this.near){
+          if(distanceTo(l,u,v)>Math.hypot(w,d)/2+l.w/2+1)continue
+          const radius=(Math.abs(l.v*cos+l.u*sin)*w+Math.abs(l.v*sin-l.u*cos)*d)/(2*l.l)
+          scale=Math.min(scale,(distanceTo(l,u,v)-l.w/2-.48)/radius)
+        }
+        if(scale<.53) continue
+        house(b.at(u,ground(u,v),v,angle),w*scale,d*scale,id,near(u,v,104))
+        walls.add(u,v,w*scale,d*scale,angle)
+      }
+    }
+    const addTree=(u:number,v:number,h:number,flower=false)=>{
+      if(!near(u,v))return
+      tree(b.at(u,ground(u,v),v),h,flower,Math.floor(u*419+v*39))
+      walls.add(u,v,.51,.51)
+    }
+    for(const [u,v,h,fl] of [
+      [95,-696,12,0],[101,-714,9,0],[137,-711,11,1],[136,-736,8,0],[106,-762,10,1],
+      [100,-728,8,1],[84,-735,12,0],[80,-704,11,0],[95,-675,8,1],[157,-691,10,0],
+      [-2,385,9,1],[1,414,12,0],[-3,427,11,1],[15,396,10,0],[-7,373,9,0],
+      [89,-26,9,0],[86,5,9,1],[40,-15,9,0],[66,-15,8,1],[158,-248,9,1],[186,-258,8,0]
+    ])addTree(u,v,h,!!fl)
+    for(const [u,v] of [[109,-717],[133,-721],[102,-701],[140,-700],[-7,388],[-7,407],[101,2],[101,-18],[163,-263],[181,-263],[64,-11],[145,-249]]) {
+      if(!near(u,v))continue
+      lamp(b.at(u,ground(u,v),v));walls.add(u,v,.24,.24)
+    }
+    for(const [u,v,angle] of [[97,-699,1.23],[134,-717,-.55],[-3,387,-1.57],[87,3,pi],[58,-11,pi],[184,-250,0]]) {
+      if(!near(u,v))continue
+      bench(b.at(u,ground(u,v),v,angle));walls.add(u,v,2.13,.56,angle)
+    }
+    for(const link of this.near) {
+      const {x:a,z:c,u,v,l,w}=link
+      if(w<5)continue
+      const rng=random(Math.round(449*a+c))
+      for(let n=10;n<l-7;n+=14.5){
+        const side=rng()<.5?1:-1
+        const px=a+(u*n+v*side*(w/2+1.18))/l,pz=c+(v*n-u*side*(w/2+1.18))/l
+        if(!near(px,pz,118)||walls.blocked(px,pz)||reserved(px,pz,1)||onStreet(px,pz,.48))continue
+        if(places.some(p=>Math.hypot(px-p.spawn[0],pz-p.spawn[1])<7))continue
+        if(n%3<1)lamp(b.at(px,ground(px,pz),pz))
+        else addTree(px,pz,5.2+rng()*4.9,rng()<.15)
+      }
+    }
+    group.add(b.build(this.m))
+  }
+}
