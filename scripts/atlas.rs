@@ -43,6 +43,7 @@ fn main() {
         .collect();
     let mut streets = vec![];
     let mut parks = vec![];
+    let mut plots = vec![];
     let mut sites = vec![];
     let mut waterways = vec![];
     let mut tracks = vec![];
@@ -79,6 +80,22 @@ fn main() {
                 p["natural"] == "water",
                 coordinates(&line(&coords[0]))
             ]));
+        }
+        // A park can contain both a paved plaza and smaller landscaped islands.
+        // Keep their way IDs so individual features can be dressed at street level.
+        if shape["type"] == "Polygon" {
+            let kind = if p["landuse"] == "grass" {
+                Some("grass")
+            } else if p["leisure"] == "pitch" {
+                Some("pitch")
+            } else {
+                p["amenity"]
+                    .as_str()
+                    .filter(|v| matches!(*v, "fountain" | "parking"))
+            };
+            if let Some(kind) = kind {
+                plots.push(json!([p["id"], kind, coordinates(&line(&coords[0]))]));
+            }
         }
         let Some(kind) = p["highway"].as_str() else {
             continue;
@@ -130,7 +147,7 @@ fn main() {
         .collect();
     write(
         "streets.json",
-        json!({"roads": streets,"route": route,"parks":parks,"sites":sites,
+        json!({"roads": streets,"route": route,"parks":parks,"plots":plots,"sites":sites,
                "waterways":waterways,"tracks":tracks,"points":points}),
     );
     // Oriented rectangles are both foundations and collision proxies. Keep one
