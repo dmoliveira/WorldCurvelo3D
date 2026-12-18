@@ -128,16 +128,17 @@ dialog.wide {width:min(1090px,95vw);padding:28px 32px}
 .map-frame {position:relative;height:clamp(438px,68dvh,670px);overflow:hidden;border-radius:9px;border:1px solid #b8cfb04d;isolation:isolate}
 #map {display:block;width:100%;height:100%;background:#193430;cursor:grab;touch-action:none}
 #map:active {cursor:grabbing}
-.map-tools,.map-search,#set-guide,#ruler {position:absolute}
+.map-tools,.map-search,.map-actions,#ruler {position:absolute}
 .map-tools {top:49px;right:9px;display:grid;gap:4px}
-.map-tools button,.map-search,#matches,#set-guide {background:#12231ff5;box-shadow:0 2px 10px #0004;border:1px solid #c8d9bb52;border-radius:7px;color:#ffedc9}
+.map-tools button,.map-search,#matches,.map-actions button {background:#12231ff5;box-shadow:0 2px 10px #0004;border:1px solid #c8d9bb52;border-radius:7px;color:#ffedc9}
 .map-tools button {width:36px;height:36px}
-.map-tools button:hover,#matches button:hover,#set-guide:hover {background:#465d4d}
+.map-tools button:hover,#matches button:hover,.map-actions button:hover {background:#465d4d}
 .map-frame svg {width:17px;height:17px}
 .map-search {top:10px;left:10px;width:min(232px,calc(100% - 66px));z-index:1}
 .map-search label {display:flex;align-items:center;gap:8px;padding:8px 11px}
 #search {min-width:0;max-width:none;width:100%;padding:0;cursor:text;font-size:14px;background:transparent;border:0;outline:none}
 #search::placeholder {color:#e1e3d7}
+#search:not(:focus) {text-overflow:ellipsis}
 .map-search:focus-within {border-color:var(--gold)}
 #matches {position:absolute;top:calc(100% + 4px);width:100%;font-size:13px;max-height:215px;overflow:auto;overscroll-behavior:contain;padding:5px}
 #matches button {padding:9px;width:100%;text-align:left;justify-content:start;border-radius:4px}
@@ -145,11 +146,17 @@ dialog.wide {width:min(1090px,95vw);padding:28px 32px}
 #ruler::before,#ruler::after {content:"";position:absolute;bottom:0;width:2px;height:5px;background:currentColor}
 #ruler::before {left:0}
 #ruler::after {right:0}
-#set-guide {bottom:10px;right:10px;padding:8px 12px;font-size:13px;background:#ffe1a3;color:#202c27;font-weight:800}
+.map-actions {bottom:10px;right:10px;display:flex;gap:6px}
+.map-actions button {padding:8px 12px;font-size:13px;font-weight:800}
+#set-guide {background:#ffe1a3;color:#202c27}
 #set-guide:hover {background:#f6c575}
 .itinerary small {color:var(--gold);font-weight:750}
 .itinerary p {font-size:14px}
 .itinerary p.fine {font-size:11px}
+.itinerary {min-width:0}
+.more-places {margin-top:12px;display:flex;align-items:center;gap:8px;padding:5px 10px;color:var(--gold);background:#101f1dcc;border:1px solid #fffae12b;border-radius:7px}
+.more-places svg {flex:none;width:16px}
+.more-places select {background:#101f1d;border:0;padding:4px 0;font-size:13px;color:inherit;width:100%;max-width:none;min-width:0;text-overflow:ellipsis}
 .place {width:100%;height:55px;justify-content:flex-start;gap:12px;font-size:15px;border-bottom:1px solid #fffae125;text-align:left;padding:0 7px;border-radius:4px}
 .place b {color:var(--gold);border:1px solid #ffd79080;border-radius:50%;width:25px;line-height:23px;text-align:center;flex:none}
 .place svg {margin-left:auto;width:16px;color:var(--gold)}
@@ -209,6 +216,15 @@ progress {width:135px;accent-color:var(--gold);height:6px}
   #district {max-width:46vw}
   .navigate {width:34px;height:34px}
 }
+@media(min-width:731px) and (max-height:730px) {
+  dialog.wide {padding:18px 24px 14px}
+  dialog.wide h2 {margin-bottom:12px}
+  .map-frame {height:clamp(260px,90dvh - 86px,490px)}
+  .itinerary {max-height:max(260px,90dvh - 86px);overflow:auto}
+  .itinerary p {margin:6px 0;line-height:1.45}
+  .place {height:45px;font-size:14px}
+  .more-places {margin-top:8px}
+}
 @media(max-height:580px) and (orientation:landscape) {
   #compass {top:10px}
   #scale {width:165px}
@@ -251,11 +267,14 @@ progress {width:135px;accent-color:var(--gold);height:6px}
   dialog.wide {padding:22px 15px 15px}
   h2 {font-size:23px}
   .map-layout {grid-template-columns:1fr;gap:10px}
-  .map-frame {height:clamp(260px,35dvh,460px)}
+  .map-frame {height:clamp(260px,90dvh - 492px,460px)}
   .itinerary p {margin:6px 0;font-size:13px}
+  .more-places {margin-top:6px}
   .map-search {width:min(195px,calc(100% - 68px))}
   #search {font-size:16px}
   #matches {max-height:165px}
+  .map-actions button {padding:8px;gap:5px}
+  .map-frame:has(#visit:not([hidden])) #ruler {bottom:60px}
   .place {height:42px;font-size:14px}
   .round,.location .round {width:35px;height:35px}
   .utilities {top:max(16px,env(safe-area-inset-top));gap:7px}

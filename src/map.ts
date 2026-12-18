@@ -1,5 +1,6 @@
 import {cartography} from './cartography'
-import {blocks,distance,places,seen,streets,type Pair,type Waypoint} from './places'
+import {blocks,distance,places,seen,streets,type Pair,type Viewpoint,type Waypoint} from './places'
+import {localSights,sportsName} from './placement'
 
 export const mapPanel=`
   <div class="map-frame">
@@ -15,7 +16,10 @@ export const mapPanel=`
       <button id="overview" title="Ver todo o roteiro" aria-label="Ver todo o roteiro"><i data-i="Route"></i></button>
     </div>
     <span id="ruler"></span>
-    <button id="set-guide" hidden><i data-i="Navigation2"></i>Guiar até aqui</button>
+    <div class="map-actions">
+      <button id="visit" hidden><i data-i="MapPin"></i>Visitar</button>
+      <button id="set-guide" hidden><i data-i="Navigation2"></i>Guiar até aqui</button>
+    </div>
   </div>`
 
 type Player={position:Pair,yaw:number,destination:Waypoint}
@@ -24,8 +28,10 @@ const clamp=(n:number,min:number,max:number)=>Math.min(max,Math.max(min,n))
 const normalize=(s:string)=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').trim()
 const fromCM=([x,z]:Pair):Pair=>[x/100,z/100]
 const names=['Estação','Leque e Palco','Cine Virgínia','Prefeitura','Matriz','Basílica']
+// Replace the handoff's approximate road-node arrivals with model entrances.
+const replaced=new Set([0,2,3,4,8,9,10,12,15,16,29])
 
-export async function drawMap(canvas:HTMLCanvasElement,player:Player|undefined,visit:(i:number)=>void,guide:(p:Waypoint)=>void){
+export async function drawMap(canvas:HTMLCanvasElement,player:Player|undefined,visit:(i:number|Viewpoint)=>void,guide:(p:Waypoint)=>void){
   const [atlas,data]=await Promise.all([streets(),blocks(),document.fonts.ready])
   if(!canvas.isConnected||!canvas.closest('dialog')?.open)return
   const base=cartography(atlas,data)
@@ -39,8 +45,18 @@ export async function drawMap(canvas:HTMLCanvasElement,player:Player|undefined,v
   const avenues:Label[]=[]
   const index=new Map<string,Waypoint>()
   for(const p of places)index.set(p.name,p)
+  index.set('Centro Cultural',places[0])
+  index.set('Praça da Estação',places[0])
+  index.set('Cine Virgínia',places[2])
+  const sights=localSights(atlas)
+  const more=root.parentElement!.querySelector<HTMLSelectElement>('#sights')!
+  for(const sight of sights){
+    index.set(sight.name,sight)
+    more.add(new Option(sight.name,sight.name))
+    if(sight.name==='Praça de Esportes')index.set(sportsName,sight)
+  }
   for(const [i,[name,,entry]] of atlas.points.entries()){
-    if(![0,2,8,9,10,12].includes(i))index.set(name,{name,entry})
+    if(!replaced.has(i)&&!index.has(name))index.set(name,{name,entry})
   }
   for(const [width,line,name] of atlas.roads){
     if(!name)continue
@@ -58,31 +74,42 @@ export async function drawMap(canvas:HTMLCanvasElement,player:Player|undefined,v
       const at:Pair=[(a[0]+b[0])/2,(a[1]+b[1])/2]
       const angle=Math.atan((b[1]-a[1])/(b[0]-a[0]))
       labels.push({name,at,angle,length,major:width>=8})
+      // For a long avenue prefer the closest point on any of its mapped
+      // segments. Keep that target fixed as the player starts walking.
+      if(player){
+        const [px,pz]=player.position,dx=b[0]-a[0],dz=b[1]-a[1]
+        const t=clamp(((px-a[0])*dx+(pz-a[1])*dz)/(length*length),0,1)
+        const entry:Pair=[a[0]+t*dx,a[1]+t*dz]
+        const prev=index.get(name)
+        if(!prev||prev.road&&distance(entry,player.position)<distance(prev.entry,player.position))
+          index.set(name,{name,entry,road:true})
+      }
     }
     if(chord>148&&chord>total*.985)avenues.push({
       name,at:halfway,angle:Math.atan((end[1]-start[1])/(end[0]-start[0])),length:chord,major:width>=8
     })
   }
-  // Use a real point on the road, never a bounding-box centre in a building.
+  // When opened from the title screen there is no player position yet.
   labels.sort((a,b)=>Number(b.major)-Number(a.major)||b.length-a.length)
-  for(const {name,at} of labels)if(!index.has(name))index.set(name,{name,entry:at})
+  if(!player)for(const {name,at} of labels)if(!index.has(name))index.set(name,{name,entry:at,road:true})
   labels.unshift(...avenues)
 
   let w=0,h=0,x=0,z=0,scale=1,frame=0
   let selected:Waypoint|undefined=player&&!places.some(p=>p===player.destination)?player.destination:undefined
   let pins:Pair[]=[]
+  const tags=new Map<Viewpoint,number[]>()
   const project=([a,b]:Pair):Pair=>[w/2+(a-x)*scale,h/2+(b-z)*scale]
   function render(){
     frame=0
     x=clamp(x,-1640,1960);z=clamp(z,-2160,1620)
-    base.draw(ctx,x,z,w,h,scale)
+    base.draw(ctx,x,z,w,h,scale,false,selected)
     const metres=[10,20,50,100,200,500,1000].find(n=>n*scale>=42)??1000
     ruler.style.width=`${metres*scale}px`
     ruler.textContent=metres===1000?'1 km':`${metres} m`
     ctx.lineJoin='round';ctx.textBaseline='middle';ctx.textAlign='center'
     // Reserve space for controls and priority labels before placing street names.
     const occupied:number[][]=[[0,0,search.parentElement!.offsetWidth+24,54],[w-60,0,w,242],[0,h-45,125,h]]
-    if(selected&&player)occupied.push([w-164,h-60,w,h])
+    if(selected)occupied.push([w-root.querySelector('.map-actions')!.clientWidth-16,h-60,w,h])
     const free=(u:number,v:number,dx:number,dy:number)=>{
       if(u-dx<2||u+dx>w-2||v-dy<2||v+dy>h-2)return false
       if(occupied.some(([l,t,r,b])=>u+dx>l&&u-dx<r&&v+dy>t&&v-dy<b))return false
@@ -133,15 +160,32 @@ export async function drawMap(canvas:HTMLCanvasElement,player:Player|undefined,v
       if(free(u,v-24,half+5,11))text(selected.name,u,v-24,'#99fff2')
     }
     ctx.font='700 11px "Manrope Variable"'
-    for(const [i,[name,point]] of atlas.points.entries()){
-      if([0,2,8,9,10,12].includes(i)||scale<.54&&![13,14,16,24,26,31].includes(i))continue
-      const [u,v]=project(fromCM(point))
+    tags.clear()
+    const mark=(name:string,point:Pair,sight?:Viewpoint)=>{
+      if(name===selected?.name)return
+      const [u,v]=project(point)
       const half=ctx.measureText(name).width/2
-      if(free(u,v,half+9,15))text(name,u,v,name.includes('Praça')?'#b1e4ac':'#e3ceab')
+      if(sight){
+        // Anchor the dot to the actual site. Its label may sit on either side.
+        const side=[1,-1].find(s=>free(u+s*(half+5),v,half+11,14))
+        if(!side)return
+        circle(u,v,3.8,'#f2c983')
+        const tx=u+side*(half+9)
+        tags.set(sight,[Math.min(u,tx-half)-7,v-15,Math.max(u,tx+half)+7,v+15])
+        text(name,tx,v,'#f6dba7')
+        return
+      }
+      if(!free(u,v,half+6,13))return
+      text(name,u,v,name.includes('Praça')?'#b1e4ac':'#e3ceab')
+    }
+    for(const sight of sights)if(scale>=.54||sight.name==='Terminal Rodoviário')mark(sight.name,sight.at,sight)
+    for(const [i,[name,point]] of atlas.points.entries()){
+      if(replaced.has(i)||scale<.54&&![13,14,24,26,31].includes(i))continue
+      mark(name,fromCM(point))
     }
     const drawn=new Set<string>()
     for(const {name,at,angle,length,major} of labels){
-      if(drawn.has(name)||length*scale<38)continue
+      if(drawn.has(name)||name===selected?.name||length*scale<38)continue
       const [u,v]=project(at)
       if(u<0||u>w||v<0||v>h)continue
       const label=name.replace(/^Avenida /,'Av. ').replace(/^Rua /,'R. ').replace(/^Praça /,'Pç. ')
@@ -185,26 +229,40 @@ export async function drawMap(canvas:HTMLCanvasElement,player:Player|undefined,v
     w=canvas.clientWidth;h=canvas.clientHeight
     canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)
     ctx.setTransform(dpr,0,0,dpr,0,0)
-    if(first)overview();else redraw()
+    if(first&&selected)focus(selected)
+    else if(first)overview()
+    else redraw()
   }
+  const canVisit=(target:Waypoint):target is Viewpoint=>'spawn' in target
+  const hideActions=()=>{ui('set-guide').hidden=ui('visit').hidden=true}
   const clear=()=>{
-    selected=undefined;results.hidden=true;ui('set-guide').hidden=true;search.value=''
+    selected=undefined;results.hidden=true;hideActions();search.value='';more.value=''
   }
   function focus(target:Waypoint){
     results.hidden=true;search.value=target.name;search.blur()
+    more.value=sights.some(p=>p.name===target.name)?target.name:''
     selected=target
     ui('set-guide').hidden=!player
+    ui('visit').hidden=!canVisit(target)
     ;[x,z]=target.entry;scale=2;redraw()
+  }
+  more.disabled=false
+  more.onchange=()=>{
+    const sight=sights.find(p=>p.name===more.value)
+    if(sight)focus(sight)
+    else{clear();overview()}
+    root.scrollIntoView({block:'nearest'})
   }
   search.oninput=()=>{
     const query=normalize(search.value)
     if(!query){clear();overview();return}
-    selected=undefined;ui('set-guide').hidden=true;redraw()
-    const matches=Array.from(index.values()).filter(p=>normalize(p.name).includes(query)).slice(0,6)
+    selected=undefined;more.value='';hideActions();redraw()
+    const matches=Array.from(index).filter(([name])=>normalize(name).includes(query))
+      .sort(([a],[b])=>normalize(a).indexOf(query)-normalize(b).indexOf(query)).slice(0,6)
     results.hidden=false
-    results.replaceChildren(...matches.map(p=>{
+    results.replaceChildren(...matches.map(([name,p])=>{
       const button=document.createElement('button')
-      button.textContent=p.name
+      button.textContent=name
       button.onclick=()=>focus(p)
       return button
     }))
@@ -215,6 +273,7 @@ export async function drawMap(canvas:HTMLCanvasElement,player:Player|undefined,v
     if(e.key==='Escape'&&!results.hidden){e.preventDefault();results.hidden=true}
   }
   ui('set-guide').onclick=()=>{if(selected)guide(selected)}
+  ui('visit').onclick=()=>{if(selected&&canVisit(selected))visit(selected)}
   ui('overview').onclick=()=>{clear();overview()}
   ui('locate').onclick=()=>{
     if(!player)return
@@ -251,6 +310,9 @@ export async function drawMap(canvas:HTMLCanvasElement,player:Player|undefined,v
     if(tap){
       const index=pins.findIndex(p=>distance(p,tap!)<17)
       if(index>=0)visit(index)
+      else for(const [sight,[l,t,r,b]] of tags){
+        if(tap[0]>=l&&tap[0]<=r&&tap[1]>=t&&tap[1]<=b){focus(sight);break}
+      }
     }
     tap=undefined;pointers.delete(e.pointerId)
   }

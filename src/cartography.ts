@@ -1,4 +1,5 @@
-import type {Blocks,Pair,Streets} from './places'
+import {coretoCentre} from './placement'
+import type {Blocks,Pair,Streets,Waypoint} from './places'
 
 // The main map and the HUD share these paths. Map coordinates are local
 // metres (east, south); projection and rounding happen only in the Rust atlas.
@@ -11,21 +12,39 @@ function path(points:Pair[]){
 export class Cartography {
   cells=new Map<string,Path2D>()
   roads=new Map<number,Path2D>()
+  streets=new Map<string,Path2D>()
   parks=new Path2D()
+  lawns=new Path2D()
+  pitches=new Path2D()
+  parking=new Path2D()
   water=new Path2D()
   streams=new Path2D()
   rail=new Path2D()
   sites=new Path2D()
+  grounds=new Path2D()
   tour:Path2D
   constructor(atlas:Streets,blocks:Blocks){
     this.tour=path(atlas.route)
     for(const [wet,ring] of atlas.parks)(wet?this.water:this.parks).addPath(path(ring))
+    const surfaces={grass:this.lawns,pitch:this.pitches,parking:this.parking,fountain:this.water,swimming_pool:this.water}
+    for(const [,kind,ring] of atlas.plots)surfaces[kind].addPath(path(ring))
     for(const line of atlas.waterways)this.streams.addPath(path(line))
     for(const line of atlas.tracks)this.rail.addPath(path(line))
-    for(const [,,ring] of atlas.sites)this.sites.addPath(path(ring))
-    for(const [width,line] of atlas.roads){
+    for(const [id,,ring] of atlas.sites){
+      // These two boundaries include courts, swimming pools or gardens.
+      const site=id==='w550314548'||id==='w550184607'?this.grounds:this.sites
+      site.addPath(path(ring))
+    }
+    this.sites.moveTo(coretoCentre[0]+3.3,coretoCentre[1])
+    this.sites.arc(...coretoCentre,3.3,0,2*Math.PI)
+    for(const [width,line,name] of atlas.roads){
       if(!this.roads.has(width))this.roads.set(width,new Path2D())
-      this.roads.get(width)!.addPath(path(line))
+      const trace=path(line)
+      this.roads.get(width)!.addPath(trace)
+      if(name){
+        if(!this.streets.has(name))this.streets.set(name,new Path2D())
+        this.streets.get(name)!.addPath(trace)
+      }
     }
     for(const [cell,records] of Object.entries(blocks.cells)){
       const p=new Path2D()
@@ -46,7 +65,7 @@ export class Cartography {
       this.cells.set(cell,p)
     }
   }
-  draw(ctx:CanvasRenderingContext2D,x:number,z:number,w:number,h:number,scale:number,mini=false){
+  draw(ctx:CanvasRenderingContext2D,x:number,z:number,w:number,h:number,scale:number,mini=false,selected?:Waypoint){
     ctx.save()
     ctx.fillStyle='#193430'
     ctx.fillRect(0,0,w,h)
@@ -56,7 +75,6 @@ export class Cartography {
       ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke(p)
     }
     ctx.fillStyle='#305d45';ctx.fill(this.parks)
-    ctx.fillStyle='#326d80';ctx.fill(this.water)
     stroke(this.streams,'#427e90',Math.max(3,1.5/scale))
     ctx.fillStyle=mini?'#566c5d':'#40554b'
     const a=w/(2*scale)+96,b=h/(2*scale)+96
@@ -66,6 +84,11 @@ export class Cartography {
         if(tile)ctx.fill(tile)
       }
     }
+    stroke(this.grounds,'#a0936e',.85/scale)
+    ctx.fillStyle='#386d52';ctx.fill(this.pitches)
+    stroke(this.pitches,'#80ac8e',.8/scale)
+    ctx.fillStyle='#44534c';ctx.fill(this.parking)
+    ctx.fillStyle='#326d80';ctx.fill(this.water)
     ctx.fillStyle='#937e55';ctx.fill(this.sites)
     stroke(this.sites,'#d0af74',.9/scale)
     for(const [width,p] of this.roads)stroke(p,'#203833',width+2/scale)
@@ -73,11 +96,19 @@ export class Cartography {
       const color=width>=8?'#a0a991':width>=5?'#798e80':'#557365'
       stroke(p,color,Math.max(width,.85/scale))
     }
+    // Several mapped grass islands are narrower than the estimated road width.
+    ctx.fillStyle='#477b53';ctx.fill(this.lawns)
     stroke(this.rail,'#0d2323',2/scale)
     ctx.setLineDash([5/scale,4/scale]);stroke(this.rail,'#8a9a91',1.4/scale);ctx.setLineDash([])
     stroke(this.tour,'#664828',mini?5/scale:4.4/scale)
     if(mini)ctx.setLineDash([4,2])
     stroke(this.tour,'#ffcf78',mini?3.6/scale:2.65/scale)
+    const street=selected?.road&&this.streets.get(selected.name)
+    if(street){
+      ctx.setLineDash([])
+      stroke(street,'#0b5557',(mini?8:5)/scale)
+      stroke(street,'#67ece4',(mini?5:3)/scale)
+    }
     ctx.restore()
   }
 }

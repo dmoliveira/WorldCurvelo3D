@@ -2,7 +2,7 @@ import './style.css'
 import {ArrowUp, Check, ChevronLeft, ChevronRight,Clock3, createElement, Footprints, Gamepad2,History,Navigation2,
   Map, MapPin, Maximize, Minimize, Pause, Play, Settings, Volume2, VolumeX, X,
   LocateFixed,Minus,Plus,Route,Search} from 'lucide'
-import {places,covers,prefs,seen,inventory,plan,streets} from './places'
+import {places,covers,prefs,seen,inventory,plan,streets,type Viewpoint} from './places'
 import {drawMap,mapPanel} from './map'
 import type {Game} from './game'
 import {version} from '../package.json'
@@ -12,7 +12,12 @@ const home=$('#home'), hud=$('#hud'), canvas=$<HTMLCanvasElement>('#world')
 const panel=$('#panel'), dialog=$<HTMLDialogElement>('dialog')
 const icons={ArrowUp,Check,ChevronLeft,ChevronRight,Clock3,Footprints,Gamepad2,History,Navigation2,Map,MapPin,Maximize,Pause,Play,Settings,X,LocateFixed,Minus,Plus,Route,Search}
 let disposeMap:(()=>void)|undefined
-dialog.onclose=()=>{disposeMap?.();disposeMap=undefined}
+function dismiss(){
+  // A dialog's native close event may arrive after the next map has opened.
+  disposeMap?.()
+  disposeMap=undefined
+  dialog.close()
+}
 function renderIcons() {
   document.querySelectorAll<HTMLElement>('i[data-i]').forEach(el=>{
     el.replaceWith(createElement(icons[el.dataset.i as keyof typeof icons],{'aria-hidden':'true'}))
@@ -74,10 +79,10 @@ function mode(inGame:boolean) {
   document.body.classList.toggle('playing',inGame)
   home.hidden=inGame;canvas.hidden=hud.hidden=!inGame
 }
-async function start(index:number) {
+async function start(index:number|Viewpoint) {
   if(busy)return
   busy=true
-  dialog.close()
+  dismiss()
   $('#loading').hidden=false
   unlock()
   try {
@@ -109,7 +114,7 @@ function show(title:string, content:string, wide=false) {
   dialog.scrollTop=0
 }
 function close() {
-  dialog.close()
+  dismiss()
   if(playing) game?.resume()
 }
 $('.close').onclick=close
@@ -176,15 +181,18 @@ function open(name:string) {
       show('Mapa da cidade',`<div class="map-layout">
         ${mapPanel}<div class="itinerary">
         <small>Centro · 1,48 km &nbsp; / &nbsp; ${seen.length} de 6 descobertos</small>
-        <p>${playing?'Toque no nome para viajar ou na seta para marcar na bússola.':'Escolha um lugar para ir até lá.'}</p>
+        <p>${playing?'Nome para viajar · Seta para guiar':'Escolha um lugar para ir até lá.'}</p>
         ${places.map((p,i)=>`<div class="map-stop"><button class="place"><b>${i+1}</b>${p.name}<i data-i="${seen.includes(i)?'Check':'ChevronRight'}"></i></button>
           ${playing?`<button class="navigate ${game?.destination===p?'selected':''}" aria-label="Guiar até ${p.name}" title="Marcar na bússola"><i data-i="Navigation2"></i></button>`:''}</div>`).join('')}
+        <label class="more-places"><i data-i="MapPin"></i><select id="sights" aria-label="Outros lugares de Curvelo" disabled>
+          <option value="">Outros lugares</option>
+        </select></label>
         <p class="fine">Traçado atual · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></p></div></div>`,true)
       panel.querySelectorAll<HTMLButtonElement>('.place').forEach((b,i)=>b.onclick=()=>start(i))
       panel.querySelectorAll<HTMLButtonElement>('.navigate').forEach((b,i)=>b.onclick=()=>{game?.guide(places[i]);close()})
       const el=$<HTMLCanvasElement>('#map')
       drawMap(el,playing?game:undefined,start,p=>{game?.guide(p);close()})
-        .then(dispose=>{disposeMap=dispose})
+        .then(dispose=>{if(dispose)disposeMap=dispose})
         .catch(error=>{console.error(error);el.parentElement!.textContent='Não foi possível carregar o mapa.'})
       break
     }

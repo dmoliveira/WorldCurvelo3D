@@ -33,11 +33,31 @@ async function desktop() {
   const overview=await ruler.innerText()
   await p.locator('#zoom-in').click()
   await p.waitForFunction(s=>document.querySelector('#ruler').innerText!==s,overview)
+  const map=p.locator('#map')
+  const {x,y,width,height}=await map.boundingBox()
+  const snapshot=()=>map.evaluate(c=>c.toDataURL())
+  const beforePan=await snapshot()
+  await p.mouse.move(x+width*.45,y+height*.6)
+  await p.mouse.down()
+  await p.mouse.move(x+width*.2,y+height*.5,{steps:5})
+  await p.mouse.up()
+  await p.evaluate(()=>new Promise(requestAnimationFrame))
+  assert.notEqual(await snapshot(),beforePan)
   await p.locator('#search').pressSequentially('dom pedro ii')
   await p.locator('#matches button').filter({hasText:'Avenida Dom Pedro II'}).click()
+  assert(await p.locator('#visit').isHidden())
   await p.locator('#set-guide').click()
-  assert.match(await guide.innerText(),/Avenida Dom Pedro II · \d+ m/)
+  // The near end of the avenue is 44.51 m from the basilica viewpoint.
+  assert.match(await guide.innerText(),/Avenida Dom Pedro II · 45 m/)
   await key('m')
+  await p.locator('#ruler:not(:empty)').waitFor()
+  assert.equal(await p.locator('#search').inputValue(),'Avenida Dom Pedro II')
+  assert(await p.locator('#map').evaluate(c=>{
+    const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data
+    let turquoise=0
+    for(let i=0;i<pixels.length;i+=4)if(pixels[i]===103&&pixels[i+1]===236&&pixels[i+2]===228)turquoise++
+    return turquoise>200
+  }),'the selected street should have a continuous highlight beyond the destination dot')
   await p.locator('.navigate').last().click()
   const radar=()=>p.locator('#radar').evaluate(canvas=>canvas.toDataURL())
   const startMap=await radar()
@@ -89,10 +109,35 @@ async function desktop() {
   await key('e')
   await p.getByText(/950 lugares/).waitFor()
   await key('Escape')
+  // From the middle of the block the nearest target lies on a segment,
+  // tens of metres from either of its end nodes.
+  await key('m')
+  await p.locator('#ruler:not(:empty)').waitFor()
+  const search=p.locator('#search')
+  await search.fill('dom pedro ii')
+  await search.press('Enter')
+  await p.locator('#set-guide').click()
+  assert.match(await guide.innerText(),/Avenida Dom Pedro II · 11 m/)
+  for(const [query,name] of [['coreto','Coreto da Praça Tiradentes'],['newton correa','Acervo Municipal Newton Corrêa'],['fonte luminosa','Fonte Luminosa · Leque']]){
+    await key('m')
+    await p.locator('#ruler:not(:empty)').waitFor()
+    await search.fill(query)
+    await p.locator('#matches button').filter({hasText:name}).click()
+    await p.locator('#visit').click()
+    assert.equal(await p.locator('#street').innerText(),name)
+  }
+  await p.screenshot({path:'artifacts/fonte-night.jpg'})
   await p.reload()
   await p.locator('nav [data-open=map]').click()
   await p.getByText(/2 de 6 descobertos/).waitFor()
-  console.log('Desktop: clock, minimap, zoom, street guidance, era, two history cards, compass, walk/run/sprint, collision, reverse, turn, night rain and saved progress OK')
+  await p.locator('#ruler:not(:empty)').waitFor()
+  await search.fill('centro cultural')
+  await search.press('Enter')
+  await p.locator('#visit').click()
+  await p.locator('#world').waitFor()
+  assert(await p.locator('#mini').isHidden())
+  assert.match(await p.locator('#street').innerText(),/Centro Cultural/)
+  console.log('Desktop: clock, minimap, pan, zoom, road highlight and projection, local visits, era, two history cards, movement, collision, night rain and saved settings/progress OK')
   await p.close()
 }
 async function phone() {
@@ -102,7 +147,12 @@ async function phone() {
   await p.locator('#ruler:not(:empty)').waitFor()
   await p.locator('#locate').tap()
   await p.locator('#overview').tap()
-  await p.locator('dialog .close').tap()
+  await p.getByLabel('Outros lugares de Curvelo').selectOption('Terminal Rodoviário')
+  assert.equal(await p.locator('#search').inputValue(),'Terminal Rodoviário')
+  await p.locator('#visit').tap()
+  assert.equal(await p.locator('#street').innerText(),'Terminal Rodoviário')
+  await p.locator('#mini').tap()
+  await p.locator('.place').last().tap()
   await p.locator('#run').tap()
   await p.locator('#run').tap()
   const cdp=await p.context().newCDPSession(p)
@@ -114,7 +164,7 @@ async function phone() {
   await p.locator('#interact').tap()
   await p.locator('dialog').waitFor()
   assert.match(await p.locator('dialog').innerText(),/São Geraldo/)
-  console.log('Touch: sprint, joystick, approach and open landmark OK')
+  console.log('Touch: local places list, visit terminal, return to the tour, sprint, joystick and open landmark OK')
   await p.close()
 }
 try {
