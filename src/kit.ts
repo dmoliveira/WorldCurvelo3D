@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 export const pi=Math.PI
 export const clamp=T.MathUtils.clamp
@@ -48,9 +49,11 @@ export async function materials() {
   const gable=new T.ExtrudeGeometry(shape,{bevelEnabled:false,depth:1}).translate(0,0,-.5)
   const cube=new T.BoxGeometry(), quad=new T.PlaneGeometry()
   const types={
-    box:[cube,flat],wall:[cube,plaster],roof:[cube,tile],glass:[cube,glass],brass:[cube,metal],light:[cube,lamp],
+    box:[cube,flat],body:[new RoundedBoxGeometry(1,1,1,2,.18),new T.MeshStandardMaterial({roughness:.28,metalness:.28})],
+    wall:[cube,plaster],roof:[cube,tile],glass:[cube,glass],brass:[cube,metal],light:[cube,lamp],
     gable:[gable,flat],plane:[quad,flat],ball:[new T.SphereGeometry(.5,12,9),flat],
     post:[new T.CylinderGeometry(.5,.5,1,12),flat],spire:[new T.ConeGeometry(.5,1,8),flat],
+    blade:[new T.OctahedronGeometry(.5),flat],
     trunk:[new T.CylinderGeometry(.29,.5,1,9),flat],
     disk:[new T.CircleGeometry(.5,32),flat],ring:[new T.TorusGeometry(.46,.04,8,32),flat],
     arch:[new T.TorusGeometry(.46,.04,6,24,pi),flat],

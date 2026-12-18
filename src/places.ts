@@ -48,7 +48,7 @@ export const places: Place[] = [
     more:'https://igrguimaraesrosa.org.br/atrativocultural/cine-teatro-virginia-curvelo',
   },
   {
-    name:'Prefeitura Municipal',square:'Avenida Dom Pedro II',spawn:[160,-259],entry:[144,-259],pitch:.18,
+    name:'Prefeitura Municipal',square:'Avenida Dom Pedro II',spawn:[160,-273],entry:[144,-273],pitch:.18,
     pt:'A sede da Prefeitura fica na Avenida Dom Pedro II, 487. Já a Câmara Municipal ocupa outro endereço, na Rua Prefeito Irineu Moreira Gonzaga.',
     en:'City Hall is at 487 Avenida Dom Pedro II. The City Council is a different building on Rua Prefeito Irineu Moreira Gonzaga.',
     source:'Prefeitura de Curvelo',url:'https://curvelo.mg.gov.br/',

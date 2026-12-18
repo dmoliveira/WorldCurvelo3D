@@ -253,8 +253,28 @@ export async function landmarks(scene:T.Scene,m:Materials,ground:Ground,walls:Wa
   old.add(rails.build(m))
   for(const k of sides)walls.add(-24.2,397+k*25.55,48.3,13.6,pi/2)
   build(172,-287,0,b=>civic(b,true));walls.add(172,-287,18,43)
-  const hall=build(132,-259,pi/2,b=>civic(b,false));walls.add(132,-259,29,24,pi/2)
-  sign(hall,'PREFEITURA MUNICIPAL',0,5.01,12.46,10,.82)
+  // Occupy the rectangular northern portion of the triangular lot; the south
+  // edge follows the diagonal alignment of R. Prefeito Irineu Moreira Gonzaga.
+  const hall=build(132,-273,pi/2,b=>civic(b,false));walls.add(132,-273,29,24,pi/2)
+  sign(hall,'PREFEITURA MUNICIPAL',0,4.37,14.81,10,.82)
+  const streetSigns:T.Group[]=[]
+  for(const [x,z,angle,label] of [
+    [106,-714,-.26,'PRAÇA SÃO GERALDO'],
+    [132,-705,-.96,'AV. JUSCELINO KUBITSCHEK'],
+    [-5,393,1.03,'PRAÇA CENTRAL DO BRASIL'],
+    [10,333,.1,'R. VISCONDE DE OURO PRETO'],
+    [100,-22,-1.02,'PRAÇA BENEDITO VALADARES'],
+    [158,-267,.5,'PRAÇA TIRADENTES'],
+    [145,-553,1.57,'AV. DOM PEDRO II']
+  ] as const) {
+    const g=site(x,z,angle),pole=new Batch(),child=new T.Group()
+    pole.add('post',0x949da1,0,1.45,0,.082,3,.082)
+    pole.box(0x2c5356,0,2.68,0,2.3,.39,.13)
+    child.add(pole.build(m))
+    for(const k of sides)sign(child,label,0,2.68,k*.076,2.26,.36,k>0?0:pi,'#f5f3e8','#135178')
+    g.add(child)
+    streetSigns.push(child)
+  }
   for(const [x,z] of [[53,-21],[196,-236]]) {
     build(x,z,0,b=>{
       b.add('post',cream,0,.6,0,8,1.2,8)
@@ -316,6 +336,7 @@ export async function landmarks(scene:T.Scene,m:Materials,ground:Ground,walls:Wa
   const coaches=new Walls()
   for(const k of sides)coaches.add(-35.2,397+k*15,3.3,18.5)
   function era(present:boolean) {
+    for(const sign of streetSigns)sign.visible=present
     modern.visible=today.visible=present
     historic.visible=old.visible=!present
     for(const name of ['Parapet','Upper','Mullions']){

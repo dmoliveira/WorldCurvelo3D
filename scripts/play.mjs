@@ -55,7 +55,7 @@ async function desktop() {
   await p.keyboard.down('ArrowLeft')
   await p.waitForFunction(()=>document.querySelector('#interact').hidden)
   await p.keyboard.up('ArrowLeft')
-  await key('p')
+  await key('Escape')
   await p.locator('dialog [data-open=settings]').click()
   await p.locator('#weather').selectOption('Chuva')
   await p.locator('#time').selectOption('Noite')

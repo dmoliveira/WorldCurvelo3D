@@ -1,5 +1,11 @@
 # Release notes
 
+## [0.2.1](https://github.com/dmoliveira/WorldCurvelo3D/releases/tag/v0.2.1) · Streets of Curvelo
+
+- Added blue street signs, road markings and apartment façades to the present-day city, and palms around the squares.
+- Updated car shapes and lighting on residents and traffic. The **Leve** preset keeps contact shadows with less rendering work.
+- Added a visual guide, screenshots from the game, keyboard and touch controls, and commands to run the project and replay the browser checks.
+
 ## [0.2.0](https://github.com/dmoliveira/WorldCurvelo3D/releases/tag/v0.2.0) · Hoje e 1963
 
 - Begin in contemporary Curvelo. Press **T** to compare the cultural centre and its exhibition with the railway platform, or compare present and period traffic, dress and cinema finishes.

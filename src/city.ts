@@ -29,6 +29,23 @@ const sides=[-1,1]
 function house(base:Batch,w:number,d:number,seed:number,detail:boolean) {
   const rng=random(seed*17+51)
   const trim=trims[seed%trims.length], color=pastel[seed%pastel.length]
+  // Larger lots can have apartments in the modern layer. Heights are estimates.
+  if(prefs.era==='Hoje'&&w*d>175&&seed%7===0) {
+    const count=4+seed%5,h=3.1*count
+    base.add('wall',0xeeeadd,0,h/2-.6,0,w,h+1.2,d)
+    base.box(0xece5d7,0,h+.15,0,w+.45,.3,d+.45)
+    base.box(0xc0b6a2,0,h+1,0,w*.41,2,d*.56)
+    for(let k=0;k<4;k++){
+      const width=k%2?d:w
+      const face=base.at(0,0,0,k*pi/2).at(0,0,(k%2?w:d)/2)
+      for(let j=0;j<count;j++){
+        face.box(0xdad2bf,0,j*3.1,.19,width,.22,.58)
+        face.add('glass',0x628598,0,j*3.1+1.52,.064,width*.83,1.71,.14)
+      }
+      for(let j=1;j<7;j++)face.box(j%3?0xe6ddc4:trim,(j-3.5)*width*.134,h/2,.16,width*.039,h,.17)
+    }
+    return
+  }
   const floors=seed%12===0?3:seed%4===0?2:1
   const h=3.9+(floors-1)*3.26+rng()*.6
   base.add('wall',color,0,h/2-.7,0,w,h+1.4,d)
@@ -64,6 +81,24 @@ function house(base:Batch,w:number,d:number,seed:number,detail:boolean) {
       side.box(trim,0,3.22,.84,width+.21,.09,1.83,0,0,.21)
       side.box(trim,0,2.94,1.72,width+.19,.25,.12)
       for(let i=0;i<width-.38;i+=.51)side.box(0xffe4b9,i-width/2+.25,3.275,.84,.22,.035,1.83,0,0,.21)
+    }
+  }
+}
+function palm(b:Batch,h:number){
+  for(let i=0;i<14;i++) {
+    b.add('post',i%2?0x95816a:0x897359,0,h*(i+.5)/14,0,.36-i*.005,h/14+.01,.36-i*.005)
+    b.add('post',0x5d5844,0,h*i/14,0,.392-i*.005,.037,.392-i*.005)
+  }
+  const top=b.at(0,h,0)
+  for(let i=0;i<13;i++){
+    const frond=top.at(0,0,0,i*2.4)
+    const curve=i%3*.34-.24
+    const green=[0x2e6634,0x7c9535,0x51843a][i%3]
+    for(let j=0;j<9;j++){
+      const t=j/8, a=curve+.54-t*1.78
+      const x=Math.sin(t*1.35)*2.72, y=3.1*t*(curve+.62-t)
+      frond.box(green,x,y,0,.52,.058,.083,0,a)
+      for(const s of sides)frond.add('blade',green,x+.08,y-.11,s*(.29-.16*t),.45,.071,1.06-.51*t,0,a,s*.38)
     }
   }
 }
@@ -179,12 +214,19 @@ export class City {
       const args=[a+u/2,c+v/2] as const
       walk.grid(...args,w+4,l+3.9,angle,-.045,ground,3)
       road.grid(...args,w,l+1.35,angle,.009,ground,2.5)
+      if(w>=6&&l>38&&this.era==='Hoje'&&Math.hypot(x-a,z-c)<125) {
+        for(let n=6;n<l-6;n+=7) {
+          const px=a+u*n/l,pz=c+v*n/l
+          const rise=ground(px+u/l,pz+v/l)-ground(px-u/l,pz-v/l)
+          b.box(0xe5cc87,px,ground(px,pz)+.028,pz,.112,.011,2.61,angle,0,-Math.atan(rise*.5))
+        }
+      }
     }
     group.add(floor.mesh(this.m.stone),walk.mesh(this.m.paving),road.mesh(this.era==='Hoje'?this.m.tar:this.m.stone))
     const near=(u:number,v:number,r=155)=>Math.hypot(x-u,z-v)<r
     const onStreet=(u:number,v:number,pad=0)=>this.near.some(p=>distanceTo(p,u,v)<p.w/2+pad)
     const reserved=(u:number,v:number,r:number)=>
-      [[117,-745,17,26],[-24,397,9,52],[136,-8,26,15],[172,-287,10,22],[132,-259,13,15],
+      [[117,-745,17,26],[-24,397,9,52],[136,-8,26,15],[172,-287,10,22],[132,-273,13,15],
        [53,-21,7,7],[196,-236,5,5],[117,-703,25,15],[55,-25,33,33],[-6,397,16,47]].some(
         ([cx,cz,w,d])=>Math.abs(u-cx)<w+r&&Math.abs(v-cz)<d+r)
     const cx=Math.floor(x/128),cz=Math.floor(z/128)
@@ -216,6 +258,10 @@ export class City {
       [-2,385,9,1],[1,414,12,0],[-3,427,11,1],[15,396,10,0],[-7,373,9,0],[105,-16,6,0],[105,0,6,0],
       [89,-26,9,0],[86,5,9,1],[40,-15,9,0],[66,-15,8,1],[158,-248,9,1],[186,-258,8,0]
     ])addTree(u,v,h,!!fl)
+    for(const [u,v,h] of [[103,-727,7.5],[101,-741,8.6],[135,-729,8.2],[-6,378,7],[-6,386,6.5],[-6,412,7.6],[-6,425,7.3],[174,-225,8],[73,-42,6.8],[97,-36,6.7]]) {
+      if(!near(u,v,95))continue
+      palm(b.at(u,ground(u,v),v),h);walls.add(u,v,.36,.36)
+    }
     for(const [u,v] of [[138,-717],[98,-708],[90,-726],[-4,390],[-4,408],[-6,420],[80,-23],[68,-14],[186,-245],[159,-247]]) {
       if(!near(u,v))continue
       const planter=b.at(u,ground(u,v),v)
@@ -225,7 +271,7 @@ export class City {
       for(let i=0;i<14;i++){
         const a=i*pi/7,c=planter.at(Math.sin(a),.73,Math.cos(a),a)
         c.add('leaf',0x9ba75a,0,0,0,1.36,1.16,1)
-        for(let n=0;n<5;n++) c.add('ball',r()<.5?0xda3751:0xff9177,r()*.37-.2,r()*.45,.13,.114,.098,.116)
+        for(let n=0;n<5;n++) c.add('blade',r()<.5?0xda3751:0xff9177,r()*.37-.2,r()*.45,.13,.164,.128,.156)
       }
       walls.add(u,v,2.66,2.66)
     }

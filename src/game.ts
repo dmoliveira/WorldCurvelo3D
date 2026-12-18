@@ -53,6 +53,8 @@ export class Game {
   target=-1
   lastHUD=0
   lastShadow:Pair=[Infinity,Infinity]
+  nextLight=0
+  lastBell=-Infinity
   constructor(public canvas:HTMLCanvasElement,public open:(name:string)=>void,public discover:(i:number)=>void,
               public m:Materials,blocks:Blocks,atlas:Streets) {
     this.renderer=new T.WebGLRenderer({canvas,antialias:!mobile,powerPreference:'high-performance'})
@@ -216,7 +218,7 @@ export class Game {
       if(!this.active||e.metaKey||e.altKey)return
       if(input.has(e.code))e.preventDefault()
       if(e.repeat)return
-      if(e.code==='Escape'||e.code==='KeyP')this.open('pause')
+      if(e.code==='Escape'||e.code==='KeyP'){e.preventDefault();this.open('pause');return}
       if(e.code==='KeyE')interact()
       if(e.code==='KeyT')this.switchEra()
       if(e.code==='Space')this.jump()
@@ -354,6 +356,15 @@ export class Game {
       attr.needsUpdate=true
     }
     this.life.update(dt,this.position)
+    if(now-this.lastBell>45000&&[4,5].some(i=>distance(this.position,places[i].entry)<12)){
+      this.fx.bell();this.lastBell=now
+    }
+    const detailed=prefs.quality==='Alta'
+    for(const mesh of this.life.stream.meshes.values())mesh.castShadow=detailed
+    if(detailed&&now>this.nextLight){
+      this.renderer.shadowMap.needsUpdate=true
+      this.nextLight=now+110
+    }
     this.fx.update(this.life.traffic,indoors,this.stride,this.stride!==stride)
     this.compass()
     if(now-this.lastHUD>100||!this.lastHUD){this.hud();this.lastHUD=now}

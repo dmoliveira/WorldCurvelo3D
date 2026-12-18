@@ -11,6 +11,7 @@ const sides=[-1,1]
 const vector=new T.Vector3()
 const transform=new T.Matrix4()
 const matrix=new T.Matrix4()
+const joint=new T.Matrix4()
 const temp=new T.Color()
 
 // A single instance stream per shape, even when parts belong to different walkers.
@@ -27,6 +28,7 @@ class Stream {
         const [geo,mat]=this.m.types[name]
         mesh=new T.InstancedMesh(geo,mat,2048)
         mesh.count=0;mesh.frustumCulled=false
+        mesh.castShadow=true
         mesh.receiveShadow=true
         mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
         this.meshes.set(name,mesh);this.root.add(mesh)
@@ -127,12 +129,22 @@ function vehicle(color:number,van:boolean,period:boolean) {
   if(round) {
     b.add('ball',color,0,.702,0,1.72,1.01,4.12)
     b.add('ball',color,0,.955,-.14,1.558,1.455,2.977)
-    b.add('glass',0x485458,0,1.242,.761,1.113,.539,.147,0,0,-.532)
+    b.add('glass',0x485458,0,1.318,1.037,1.115,.525,.168,0,0,-.812)
     b.add('glass',0x485458,0,1.226,-1.212,.998,.463,.14,0,0,.64)
   } else {
-    b.box(color,0,.709,0,1.78,.821,length-.132)
-    b.box(van?ivory:color,0,1.399,van?0:-.15,1.713,van?1.195:.86,van?4.37:2.58)
-    b.box(van?ivory:color,0,van?2.017:1.831,van?0:-.15,1.8,.145,van?4.438:2.698)
+    b.add('body',color,0,.712,0,1.81,.814,length-.132)
+    if(van) {
+      b.add('body',ivory,0,1.411,0,1.713,1.195,4.37)
+      b.add('body',ivory,0,2.017,0,1.8,.145,4.438)
+    } else {
+      b.add('body',color,0,1.248,-.269,1.671,.638,2.714)
+      b.add('body',color,0,1.557,-.381,1.566,.119,2.203)
+      b.add('body',color,0,1.285,.924,1.57,.27,1.079,0,0,.687)
+      b.add('body',color,0,1.277,-1.618,1.58,.27,.79,0,0,-1.094)
+      b.box(0x252c31,0,.537,1.947,.926,.216,.044)
+      b.box(0x262c32,0,.775,1.958,.87,.175,.026)
+      for(const s of sides)b.add('body',color,s*.93,1.155,.746,.227,.142,.173)
+    }
   }
   for(const s of sides){
     b.box(color,s*.708,.699,0,.21,round?.674:.636,2.07)
@@ -140,18 +152,19 @@ function vehicle(color:number,van:boolean,period:boolean) {
     b.add('brass',chrome,s*.823,.873,0,.052,.044,2.778)
     b.add('brass',chrome,s*.839,1.034,.176,.035,.042,.215)
     b.add('brass',chrome,0,.4,s*(length/2-.012),1.67,.14,.148)
-    if(!round)b.add('glass',0x435860,0,van?1.507:1.436,s*(van?2.189:1.3)-(van?0:.15),1.49,van?.612:.496,.027)
+    if(van)b.add('glass',0x435860,0,1.507,s*2.189,1.49,.612,.027)
+    else if(!round) b.add('glass',0x546976,0,1.316,s===1?1.083:-1.755,1.369,.046,s===1?.752:.492,0,0,s===1?.685:-1.09)
     for(const k of sides) {
       const u=s*.763,z=k*(van?1.425:1.276)
       if(round)b.add('ball',color,u*.955,.631,z,.478,.679,1.408)
-      for(const [r,dx,mat] of [[.664,.065,ink],[.493,.172,ivory],[.398,.18,ink],[.314,.19,chrome]]) {
+      for(const [r,dx,mat] of [[.664,.065,ink],[.493,.172,period?ivory:0x28292c],[.398,.18,period?ink:0x9da1a5],[.314,.19,chrome]]) {
         b.add('post',mat,u+s*dx,.343,z,r,dx<.1?.219:.033,r,0,pi/2)
       }
       b.add('ball',chrome,u+s*.208,.343,z,.086,.287,.287)
       if(round)b.add('glass',0x3e5356,s*.733,1.276,k*.46-.15,.063,.426,.78,0,s*.23)
-      b.add('ball',k===1?0xffefba:0xaa2118,s*(round?.701:.632),.723,k*(round?1.867:van?2.222:1.955),.244,.205,.129)
+      b.add('ball',k===1?0xffefba:0xaa2118,s*(round?.701:.632),.794,k*(round?1.867:van?2.222:1.94),round?.244:.442,.172,.145)
     }
-    if(!round)for(let i=0;i<(van?4:2);i++)b.add('glass',0x3e5356,s*.866,van?1.5:1.428,van?i-1.5:i-.66,.024,van?.6:.51,van?.88:.931)
+    if(!round)for(let i=0;i<(van?4:2);i++)b.add('glass',0x506978,s*(van?.866:.827),van?1.5:1.298,van?i-1.5:i*1.138-.88,.031,van?.6:.416,van?.88:1.044,0,van?0:s*.075)
   }
   b.box(0x333437,0,.597,-length/2+.011,.465,.155,.074)
   for(let i=0;i<6;i++)b.box(chrome,i*.054-.143,.6,-length/2-.033,.029,.071,.014)
@@ -220,7 +233,7 @@ export class Life {
         put('bird',[a,c],[a+1,c-2],.27)
       }
     }
-    put('car',[113,-701],[113,-701],0,0,0,-.6)
+    put('car',[113,-701],[113,-701],0,0,0,-1.66)
     put('car',[-8,418],[-8,418],0,0,1,pi)
     put('car',[100,-18],[100,-18],0,0,0,.09)
     put('car',[101,1],[101,1],0,0,1,.09)
@@ -257,7 +270,7 @@ export class Life {
       if(bird&&d<2.7&&actor.flight===0)actor.flight=6
       actor.flight=Math.max(0,actor.flight-dt)
       const flying=actor.flight>0
-      const stop=d<(car?3.6:1.72)&&!bird
+      const stop=d<(car?3.6:2.4)&&!bird
       if(!stop&&length)actor.phase=(actor.phase+dt*speed/(2*length))%1
       if(this.follow===actor) {
         if(d>2) {
@@ -286,10 +299,9 @@ export class Life {
       this.stream.write(actor.b,transform)
       for(let i=0;i<limbs.length;i++){
         const swing=(i===0||i===3?1:-1)*wave
-        if(bird)matrix.makeRotationZ((i?1:-1)*(flying?Math.sin(this.time*22):-.98)).setPosition(0,.22,0)
-        else matrix.makeRotationX(swing*(dog?.39:.43)).setPosition(0,dog?.341:i%2?1.39:.91,0)
-        const pose=matrix.premultiply(transform).clone()
-        this.stream.write(limbs[i],pose)
+        if(bird)joint.makeRotationZ((i?1:-1)*(flying?Math.sin(this.time*22):-.98)).setPosition(0,.22,0)
+        else joint.makeRotationX(swing*(dog?.39:.43)).setPosition(0,dog?.341:i%2?1.39:.91,0)
+        this.stream.write(limbs[i],joint.premultiply(transform))
       }
       const w=car?2.96:bird?.46:1.1
       if(!flying&&this.shadows.count<this.shadows.instanceMatrix.count) {

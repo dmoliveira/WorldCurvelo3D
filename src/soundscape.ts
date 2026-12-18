@@ -68,8 +68,7 @@ export class Soundscape {
       amp.gain.setValueAtTime(.37,now);amp.gain.exponentialRampToValueAtTime(.001,now+.145)
       foot.connect(filter).connect(amp).connect(this.master!)
       foot.start(now,Math.random());foot.stop(now+.15)
-      this.nextFoot=stride+pi
+      this.nextFoot=stride+Math.PI
     }
   }
 }
-const pi=Math.PI
