@@ -86,15 +86,19 @@ fn main() {
         if shape["type"] == "Polygon" {
             let kind = if p["landuse"] == "grass" {
                 Some("grass")
-            } else if p["leisure"] == "pitch" {
-                Some("pitch")
+            } else if let Some(activity @ ("pitch" | "swimming_pool")) = p["leisure"].as_str() {
+                Some(activity)
             } else {
                 p["amenity"]
                     .as_str()
                     .filter(|v| matches!(*v, "fountain" | "parking"))
             };
             if let Some(kind) = kind {
-                plots.push(json!([p["id"], kind, coordinates(&line(&coords[0]))]));
+                let mut plot = json!([p["id"], kind, coordinates(&line(&coords[0]))]);
+                if let Some(surface) = p["surface"].as_str() {
+                    plot.as_array_mut().unwrap().push(json!(surface));
+                }
+                plots.push(plot);
             }
         }
         let Some(kind) = p["highway"].as_str() else {
