@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {Batch,clamp,pi,random,Walls,type Materials} from './kit'
-import {type Pair, type Streets,places} from './places'
+import {type Pair, type Streets,places,prefs} from './places'
 import type {Ground} from './landmarks'
 
 export type Blocks = {terrain:number[][],cells:Record<string,number[][]>}
@@ -71,13 +71,13 @@ function tree(b:Batch,h:number,flower:boolean,seed:number) {
   const rng=random(seed)
   const bark=0x5a402e
   b.add('trunk',bark,0,h*.242,0,h*.083,h*.53,h*.083)
-  for(let i=0;i<7;i++) {
+  for(let i=0;i<9;i++) {
     const a=i*2.4, fork=b.at(0,0,0,a)
-    const y=.36+rng()*.19
+    const y=.3+rng()*.25
     fork.add('trunk',bark,h*.095,h*y,0,h*.038,h*.36,h*.038,0,-.67)
-    const crown=fork.at(h*.17,h*(y+.32),0)
+    const crown=fork.at(h*.22,h*(y+.32),0)
     for(let j=0;j<4;j++) {
-      const width=h*(.45+rng()*.18)
+      const width=h*(.53+rng()*.26)
       crown.add(flower?'ipe':'leaf',flower?0xffcf72:0xa79f72,0,rng()*.9,0,width,width,1,rng()+j*pi/4,rng()-.85,rng()-.5)
     }
   }
@@ -142,6 +142,7 @@ export class City {
   scenery=new T.Group()
   walls=new Walls()
   last:Pair=[Infinity,Infinity]
+  era=''
   constructor(public scene:T.Scene,public m:Materials,public blocks:Blocks,atlas:Streets,public ground:Ground) {
     for(const [w,pts,name] of atlas.roads) for(let i=1;i<pts.length;i++){
       const x=pts[i-1][0]/100,z=pts[i-1][1]/100,u=pts[i][0]/100-x,v=pts[i][1]/100-z,l=Math.hypot(u,v)
@@ -158,8 +159,9 @@ export class City {
     return name
   }
   update(x:number,z:number) {
-    if(Math.hypot(x-this.last[0],z-this.last[1])<48)return
+    if(Math.hypot(x-this.last[0],z-this.last[1])<48&&this.era===prefs.era)return
     this.last=[x,z]
+    this.era=prefs.era
     this.scene.remove(this.scenery)
     this.scenery.traverse(obj=>{
       if(obj instanceof T.InstancedMesh)obj.dispose()
@@ -178,7 +180,7 @@ export class City {
       walk.grid(...args,w+4,l+3.9,angle,-.045,ground,3)
       road.grid(...args,w,l+1.35,angle,.009,ground,2.5)
     }
-    group.add(floor.mesh(this.m.stone),walk.mesh(this.m.paving),road.mesh(this.m.tar))
+    group.add(floor.mesh(this.m.stone),walk.mesh(this.m.paving),road.mesh(this.era==='Hoje'?this.m.tar:this.m.stone))
     const near=(u:number,v:number,r=155)=>Math.hypot(x-u,z-v)<r
     const onStreet=(u:number,v:number,pad=0)=>this.near.some(p=>distanceTo(p,u,v)<p.w/2+pad)
     const reserved=(u:number,v:number,r:number)=>
@@ -209,11 +211,24 @@ export class City {
       walls.add(u,v,.51,.51)
     }
     for(const [u,v,h,fl] of [
-      [95,-696,12,0],[101,-714,9,0],[137,-711,11,1],[136,-736,8,0],[106,-762,10,1],
+      [96,-696,14,0],[101,-714,9,0],[137,-711,11,1],[136,-736,8,0],[106,-762,10,1],
       [100,-728,8,1],[84,-735,12,0],[80,-704,11,0],[95,-675,8,1],[157,-691,10,0],
-      [-2,385,9,1],[1,414,12,0],[-3,427,11,1],[15,396,10,0],[-7,373,9,0],
+      [-2,385,9,1],[1,414,12,0],[-3,427,11,1],[15,396,10,0],[-7,373,9,0],[105,-16,6,0],[105,0,6,0],
       [89,-26,9,0],[86,5,9,1],[40,-15,9,0],[66,-15,8,1],[158,-248,9,1],[186,-258,8,0]
     ])addTree(u,v,h,!!fl)
+    for(const [u,v] of [[138,-717],[98,-708],[90,-726],[-4,390],[-4,408],[-6,420],[80,-23],[68,-14],[186,-245],[159,-247]]) {
+      if(!near(u,v))continue
+      const planter=b.at(u,ground(u,v),v)
+      planter.add('post',0xa8896a,0,.22,0,2.96,.58,2.96)
+      planter.add('post',0xeacda1,0,.56,0,3.12,.16,3.12)
+      const r=random(u*32+v)
+      for(let i=0;i<14;i++){
+        const a=i*pi/7,c=planter.at(Math.sin(a),.73,Math.cos(a),a)
+        c.add('leaf',0x9ba75a,0,0,0,1.36,1.16,1)
+        for(let n=0;n<5;n++) c.add('ball',r()<.5?0xda3751:0xff9177,r()*.37-.2,r()*.45,.13,.114,.098,.116)
+      }
+      walls.add(u,v,2.66,2.66)
+    }
     for(const [u,v] of [[109,-717],[133,-721],[102,-701],[140,-700],[-7,388],[-7,407],[101,2],[101,-18],[163,-263],[181,-263],[64,-11],[145,-249]]) {
       if(!near(u,v))continue
       lamp(b.at(u,ground(u,v),v));walls.add(u,v,.24,.24)

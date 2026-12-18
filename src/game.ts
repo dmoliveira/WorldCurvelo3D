@@ -2,6 +2,8 @@ import * as T from 'three'
 import {City, elevation, type Blocks} from './city'
 import {clamp,materials,pi,random,Walls,type Materials} from './kit'
 import {landmarks} from './landmarks'
+import {Life} from './life'
+import {Soundscape} from './soundscape'
 import {data,distance,places,prefs,streets,type Pair,type Streets} from './places'
 
 const el=(id:string)=>document.getElementById(id)!
@@ -11,7 +13,7 @@ export class Game {
   static async create(canvas:HTMLCanvasElement,open:(name:string)=>void,discover:(i:number)=>void) {
     const resources=await Promise.all([materials(),data<Blocks>('blocks'),streets()])
     const game=new Game(canvas,open,discover,...resources)
-    game.models=await landmarks(game.scene,game.m,game.city.ground,game.walls)
+    game.sites=await landmarks(game.scene,game.m,game.city.ground,game.walls)
     game.setup()
     return game
   }
@@ -25,7 +27,12 @@ export class Game {
   rain:T.LineSegments
   city:City
   walls=new Walls()
-  models:T.Group[]=[]
+  sites!:Awaited<ReturnType<typeof landmarks>>
+  life:Life
+  fx=new Soundscape()
+  destination=5
+  labels:HTMLElement[]=[]
+  era=''
   active=false
   audible=false
   position:Pair=[0,0]
@@ -63,6 +70,7 @@ export class Game {
     shadow.camera.updateProjectionMatrix()
     shadow.normalBias=.033;shadow.bias=-.00019;shadow.radius=2.35
     this.city=new City(this.scene,m,blocks,atlas,elevation(blocks.terrain))
+    this.life=new Life(this.city)
     const rng=random(14), positions=[]
     for(let i=0;i<1300;i++){
       const x=rng()*30-15,y=rng()*18-9,z=rng()*30-15
@@ -73,7 +81,45 @@ export class Game {
     this.rain=new T.LineSegments(drops,new T.LineBasicMaterial({color:0xe0ebff,transparent:true,opacity:.32}))
     this.scene.add(this.rain)
   }
-  sound(on:boolean){this.audible=on}
+  sound(on:boolean){this.audible=on;this.fx.set(on&&this.active)}
+  guide(index:number){
+    this.destination=index
+    this.lastHUD=0
+    this.hint('Bússola · '+places[index].name)
+  }
+  applyEra(){
+    if(this.era===prefs.era)return
+    const present=prefs.era==='Hoje'
+    this.era=prefs.era
+    if(!present&&this.sites.coaches.blocked(...this.position))this.position[0]=-32.4
+    this.sites.era(present)
+    el('era').querySelector('span')!.textContent=this.era
+    this.lastShadow=[Infinity,Infinity]
+    this.lastHUD=0
+    localStorage.setItem('curvelo-prefs',JSON.stringify(prefs))
+  }
+  switchEra(){
+    prefs.era=prefs.era==='1963'?'Hoje':'1963'
+    this.applyEra()
+    this.hint(prefs.era==='Hoje'?'Curvelo hoje':'Curvelo em 1963')
+    this.fx.tone(330,495,.35,.08)
+  }
+  compass(){
+    const heading=-this.yaw*180/pi
+    const turn=(deg:number)=>T.MathUtils.euclideanModulo(deg+180,360)-180
+    this.labels.forEach((e,i)=>{
+      const angle=turn(i*15-heading)
+      e.style.left=`${50+angle*.68}%`
+      e.hidden=Math.abs(angle)>77
+    })
+    const p=places[this.destination]
+    const [x,z]=this.position,angle=Math.atan2(p.entry[0]-x,z-p.entry[1])*180/pi
+    const d=Math.round(distance(this.position,p.entry))
+    const guide=el('guide')
+    guide.querySelector('svg')!.style.transform=`rotate(${turn(angle-heading)}deg)`
+    const text=`${p.name} · ${d} m`
+    if(guide.lastElementChild!.textContent!==text)guide.lastElementChild!.textContent=text
+  }
   light() {
     const wet=prefs.weather==='Chuva',night=prefs.time==='Noite'
     const [x,y,z]=prefs.time==='Manhã'?[.89,.55,-.27]:prefs.time==='Meio-dia'?[.12,1,-.45]:[-.94,.64,.51]
@@ -108,13 +154,15 @@ export class Game {
   }
   travel(index:number) {
     const place=places[index]
+    this.destination=index
+    this.fx.nextFoot=0
     this.position=[...place.spawn]
     this.yaw=Math.atan2(this.position[0]-place.entry[0],this.position[1]-place.entry[1])
     this.pitch=place.pitch
     this.height=this.vy=this.stride=0
     this.city.update(...this.position)
     this.lastHUD=0
-    this.hint(mobile?'Arraste para olhar · Use o controle para andar':'WASD  Caminhar　·　Shift  Correr　·　E  Interagir　·　M  Mapa　·　Esc  Pausar',6500)
+    this.hint(mobile?'Arraste para olhar · Use o controle para andar':'WASD  Caminhar　·　Shift  Correr　·　Ctrl  Sprint　·　T  Época　·　Esc  Pausar',5200)
   }
   hint(message:string,ms=2400) {
     const label=el('hint')
@@ -129,6 +177,7 @@ export class Game {
   }
   pause() {
     this.active=false
+    this.fx.set(false)
     cancelAnimationFrame(this.frame)
     this.clearInput()
     if(document.pointerLockElement)document.exitPointerLock()
@@ -136,15 +185,28 @@ export class Game {
   resume() {
     if(this.active)return
     this.active=true
+    this.applyEra()
+    this.fx.set(this.audible)
     this.resize();this.light()
     this.lastTime=performance.now()
     this.ticks=0
     this.draw(this.lastTime)
   }
   setup() {
+    el('guide').querySelector('svg')!.setAttribute('aria-hidden','true')
+    for(let i=0;i<24;i++) {
+      const tick=document.createElement('span')
+      if(i%3===0)tick.textContent=['N','NE','L','SE','S','SO','O','NO'][i/3]
+      el('scale').append(tick)
+      this.labels.push(tick)
+    }
+    el('era').onclick=()=>this.switchEra()
     const interact=()=>{
       if(!this.active)return
-      if(this.target>=0) this.discover(this.target)
+      if(this.target>=0) {
+        this.discover(this.target)
+      }
+      else if(this.life.near)this.hint(this.life.act(),3900)
       else this.hint('Aproxime-se de um ponto histórico para interagir.')
     }
     el('interact').onclick=interact
@@ -156,6 +218,7 @@ export class Game {
       if(e.repeat)return
       if(e.code==='Escape'||e.code==='KeyP')this.open('pause')
       if(e.code==='KeyE')interact()
+      if(e.code==='KeyT')this.switchEra()
       if(e.code==='Space')this.jump()
       if(e.key==='Shift'){
         this.fast=e.timeStamp-this.lastShift<370
@@ -219,8 +282,8 @@ export class Game {
     this.yaw+=(key('ArrowLeft')-key('ArrowRight'))*dt*1.91
     this.pitch=clamp(this.pitch+(key('ArrowUp')-key('ArrowDown'))*dt*1.39,-1.44,1.44)
     const shift=key('ShiftLeft')||key('ShiftRight')
-    const sprint=key('ControlLeft')||key('ControlRight')||shift&&this.fast
-    const speed=sprint||this.pace===2?5.8:shift||this.pace===1?3.2:1.6
+    const sprint=key('ControlLeft')||key('ControlRight')||key('KeyR')||shift&&this.fast
+    const speed=sprint||this.pace===2?13.5:shift||this.pace===1?6.8:2.25
     const sx=key('KeyD')-key('KeyA')+this.touch[0],sz=key('KeyS')-key('KeyW')+this.touch[1]
     const ds=dt*speed/Math.max(1,Math.hypot(sx,sz))
     const cos=Math.cos(this.yaw),sin=Math.sin(this.yaw)
@@ -228,13 +291,14 @@ export class Game {
     const u=clamp(x+(cos*sx+sin*sz)*ds,-1640,1960)
     const v=clamp(z+(cos*sz-sin*sx)*ds,-2160,1620)
     const blocked=(a:number,b:number)=>this.walls.blocked(a,b)||this.city.walls.blocked(a,b)
+      ||(prefs.era==='1963'&&this.sites.coaches.blocked(a,b))
     if(!blocked(u,z))this.position[0]=u
     if(!blocked(this.position[0],v))this.position[1]=v
     this.vy-=11.5*dt
     this.height=Math.max(0,this.height+this.vy*dt)
     if(!this.height){
       this.vy=0
-      this.stride+=Math.hypot(this.position[0]-x,this.position[1]-z)*4.3
+      this.stride+=Math.hypot(this.position[0]-x,this.position[1]-z)*(speed>10?1.3:speed>5?2:3.6)
     }
   }
   hud() {
@@ -243,17 +307,24 @@ export class Game {
       const d=distance(this.position,entry)
       if(d<nearest){nearest=d;id=i}
     })
-    this.target=nearest<5.6?id:-1
+    const [x,z]=this.position
+    const [a,b]=places[id].entry
+    const facing=((x-a)*Math.sin(this.yaw)+(z-b)*Math.cos(this.yaw))/Math.max(.1,nearest)
+    this.target=nearest<8||(nearest<37&&facing>.94&&Math.abs(this.pitch)<.94&&!this.life.near)?id:-1
     const prompt=el('interact')
-    prompt.hidden=this.target<0
-    if(!prompt.hidden)prompt.textContent=`${mobile?'':'[ E ]  '}Conhecer ${places[id].name}`
-    el('street').textContent=nearest<45?places[id].name:this.city.street(...this.position)
+    const near=this.life.near
+    prompt.hidden=this.target<0&&!near
+    const name=!id&&prefs.era==='Hoje'?'Centro Cultural':places[id].name
+    const action=this.target>=0?`Conhecer ${name}`:near?.kind==='dog'?this.life.follow?'Despedir-se':'Chamar cachorro':'Conversar'
+    if(!prompt.hidden)prompt.textContent=`${mobile?'':'[ E ]  '}${action}`
+    el('street').textContent=nearest<45?name:this.city.street(...this.position)
     el('region').textContent=nearest<45?places[id].square:'Curvelo · Minas Gerais'
   }
   draw=(now:number)=>{
     if(!this.active)return
     const dt=Math.min(.115,Math.max(0,(now-this.lastTime)/1000))
     this.lastTime=now
+    const stride=this.stride
     this.ticks+=dt
     while(this.ticks>=1/60) {this.step(1/60);this.ticks-=1/60}
     const [x,z]=this.position
@@ -268,7 +339,7 @@ export class Game {
       this.lastShadow=[x,z]
       this.sun.target.position.set(x,ground,z)
       this.sun.position.copy(this.sun.target.position).addScaledVector(this.lightDirection,106)
-      for(const g of this.models)g.visible=Math.hypot(x-g.position.x,z-g.position.z)<258
+      for(const g of this.sites.models)g.visible=Math.hypot(x-g.position.x,z-g.position.z)<258
       this.renderer.shadowMap.needsUpdate=true
     }
     this.lamp.position.set(x,ground+4,z)
@@ -282,7 +353,10 @@ export class Game {
       }
       attr.needsUpdate=true
     }
-    if(now-this.lastHUD>140||!this.lastHUD){this.hud();this.lastHUD=now}
+    this.life.update(dt,this.position)
+    this.fx.update(this.life.traffic,indoors,this.stride,this.stride!==stride)
+    this.compass()
+    if(now-this.lastHUD>100||!this.lastHUD){this.hud();this.lastHUD=now}
     this.renderer.render(this.scene,this.camera)
     this.frame=requestAnimationFrame(this.draw)
   }

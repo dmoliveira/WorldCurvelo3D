@@ -1,22 +1,22 @@
 import './style.css'
-import {ArrowUp, Check, ChevronLeft, ChevronRight, createElement, Footprints, Gamepad2,
+import {ArrowUp, Check, ChevronLeft, ChevronRight, createElement, Footprints, Gamepad2,History,Navigation2,
   Map, MapPin, Maximize, Minimize, Pause, Play, Settings, Volume2, VolumeX, X} from 'lucide'
 import {places,covers,prefs,seen,inventory,plan,streets} from './places'
 import {drawMap} from './map'
 import type {Game} from './game'
+import {version} from '../package.json'
 
-declare const __VERSION__:string
 const $ = <T extends HTMLElement=HTMLElement>(selector:string) => document.querySelector<T>(selector)!
 const home=$('#home'), hud=$('#hud'), canvas=$<HTMLCanvasElement>('#world')
 const panel=$('#panel'), dialog=$<HTMLDialogElement>('dialog')
-const icons={ArrowUp,Check,ChevronLeft,ChevronRight,Footprints,Gamepad2,Map,MapPin,Maximize,Pause,Play,Settings,X}
+const icons={ArrowUp,Check,ChevronLeft,ChevronRight,Footprints,Gamepad2,History,Navigation2,Map,MapPin,Maximize,Pause,Play,Settings,X}
 function renderIcons() {
   document.querySelectorAll<HTMLElement>('i[data-i]').forEach(el=>{
     el.replaceWith(createElement(icons[el.dataset.i as keyof typeof icons],{'aria-hidden':'true'}))
   })
 }
 renderIcons()
-$('#version').textContent=`v${__VERSION__}`
+$('#version').textContent=`v${version}`
 let cover=0, playing=false, busy=false, game:Game | undefined
 const images=document.querySelectorAll('#covers img')
 function switchCover(dir:number) {
@@ -122,11 +122,19 @@ function discover(i:number) {
     localStorage.setItem('curvelo-places',JSON.stringify(seen))
   }
   const p=places[i]
+  const coverIndex=covers.indexOf(i)
+  const next=i===5?0:i+1
+  const passages=prefs.english?[p.todayEn,p.en]:[p.today,p.pt]
+  if(prefs.era==='1963')passages.reverse()
   show(p.name,`<small>${p.square} · ${seen.length} / 6</small>
-    <p>${prefs.english?p.en:p.pt}</p>
+    ${coverIndex<0?'':`<img class="postcard" src="${images[coverIndex].getAttribute('src')}" alt="Ilustração de ${p.name}">`}
+    <p>${passages[0]}</p><p>${passages[1]}</p>
     <p class="fine">Documentado · <a href="${p.url}" target="_blank" rel="noopener">${p.source}</a><br>
+    ${p.more?`<a href="${p.more}" target="_blank" rel="noopener">Saiba mais</a> · `:''}
     ${i===2?'Hipótese · Implantação e interior':'Estimado · Arquitetura e cores'}</p>
-    <button class="gold" data-open="close">Continuar</button>`)
+    <button class="gold" data-open="close">Continuar</button>
+    <button class="waypoint" id="next-stop"><i data-i="Navigation2"></i>Guiar até ${places[next].name}</button>`)
+  $('#next-stop').onclick=()=>{game?.guide(next);close()}
 }
 function settings() {
   const row=(label:string,content:string)=>`<label class="row">${label}${content}</label>`
@@ -135,6 +143,7 @@ function settings() {
   const check=(key:keyof typeof prefs)=>`<input id="${key}" type="checkbox" ${prefs[key]?'checked':''}>`
   show('Configurações',[
     row('Qualidade gráfica',select('quality',['Leve','Alta'])),
+    row('Época',select('era',['Hoje','1963'])),
     row('Horário',select('time',['Manhã','Meio-dia','Tarde','Noite'])),
     row('Clima',select('weather',['Sol','Chuva'])),
     row('Volume',range('volume')),
@@ -163,20 +172,22 @@ function open(name:string) {
       show('Mapa da cidade',`<div class="map-layout">
         <canvas id="map" aria-label="Rota pelo centro de Curvelo"></canvas><div>
         <small>Centro · 1,48 km &nbsp; / &nbsp; ${seen.length} de 6 descobertos</small>
-        <p>Escolha um lugar para ir até lá.</p>
-        ${places.map((p,i)=>`<button class="place"><b>${i+1}</b>${p.name}<i data-i="${seen.includes(i)?'Check':'ChevronRight'}"></i></button>`).join('')}
+        <p>${playing?'Toque no nome para viajar ou na seta para marcar na bússola.':'Escolha um lugar para ir até lá.'}</p>
+        ${places.map((p,i)=>`<div class="map-stop"><button class="place"><b>${i+1}</b>${p.name}<i data-i="${seen.includes(i)?'Check':'ChevronRight'}"></i></button>
+          ${playing?`<button class="navigate ${game?.destination===i?'selected':''}" aria-label="Guiar até ${p.name}" title="Marcar na bússola"><i data-i="Navigation2"></i></button>`:''}</div>`).join('')}
         <p class="fine"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></p></div></div>`,true)
       panel.querySelectorAll<HTMLButtonElement>('.place').forEach((b,i)=>b.onclick=()=>start(i))
+      panel.querySelectorAll<HTMLButtonElement>('.navigate').forEach((b,i)=>b.onclick=()=>{game?.guide(i);close()})
       const el=$<HTMLCanvasElement>('#map')
       drawMap(el,playing?game?.position:undefined,start).catch(()=>el.hidden=true)
       break
     }
     case 'controls':show('Controles',`
-      ${[['Caminhar','W A S D'],['Olhar ao redor','Mouse / setas'],['Correr','Shift'],['Disparar em corrida','Ctrl ou Shift + Shift'],['Pular','Espaço'],['Interagir','E'],['Mapa da cidade','M'],['Pausar','Esc / P']].map(([a,b])=>`<div class="row">${a}<kbd>${b}</kbd></div>`).join('')}
+      ${[['Caminhar','W A S D'],['Olhar ao redor','Mouse / setas'],['Correr','Shift'],['Sprint','R, Ctrl ou 2× Shift'],['Pular','Espaço'],['Interagir','E'],['Mapa e bússola','M'],['Hoje / 1963','T'],['Pausar','Esc / P']].map(([a,b])=>`<div class="row">${a}<kbd>${b}</kbd></div>`).join('')}
       <p class="fine">Clique na cena para capturar o mouse ou arraste para olhar. No celular, use o controle à esquerda, arraste à direita e toque nas pegadas para mudar de velocidade.</p>
       <button class="gold" data-open="close">Entendi</button>`);break
     case 'settings':settings();break
-    case 'about':show('Curvelo',`<small>v${__VERSION__} · Made by Diego Marinho</small>
+    case 'about':show('Curvelo',`<small>v${version} · Made by Diego Marinho</small>
       <p>Passeio pelo centro de Curvelo, Minas Gerais. A cidade é uma interpretação artística do traçado atual, com referências de 1963.</p>
       <p>Pesquisa: <a href="${inventory}" target="_blank">Inventário de Curvelo</a>, <a href="${plan}" target="_blank">Plano Diretor</a> e <a href="${places[2].url}" target="_blank">Curvelo Notícias</a>.</p>
       <p>Ruas: <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a> (ODbL). Edificações: Microsoft Global ML Building Footprints. Relevo: Mapzen / USGS.</p>

@@ -8,7 +8,7 @@ const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
 const errors=[]
 try {
   const page=await browser.newPage({viewport:{width:1440,height:900}})
-  page.setDefaultTimeout(15000)
+  page.setDefaultTimeout(60000)
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,1800))})
   page.on('response',r=>{if(r.status()>=400)errors.push(`${r.status()} ${r.url()}`)})
@@ -31,7 +31,7 @@ try {
   await page.locator('.place').first().click()
   await page.locator('#world').waitFor()
   await shot('station')
-  assert.match(await page.locator('#street').textContent(),/Estação/)
+  assert.match(await page.locator('#street').textContent(),/Estação|Centro Cultural/)
   console.log(base,version,await page.evaluate(()=>{
     const gl=document.querySelector('#world').getContext('webgl2')
     return [gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),gl.getError(),

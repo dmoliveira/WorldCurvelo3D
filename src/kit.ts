@@ -59,7 +59,7 @@ export async function materials() {
   return {types,stone,paving,sky,tar,lamp,glass}
 }
 export type Materials=Awaited<ReturnType<typeof materials>>
-type Part=keyof Materials['types']
+export type Part=keyof Materials['types']
 interface Instance { matrix:T.Matrix4; color:Color }
 const pose=new T.Object3D()
 /** Work in local metres. Collapse like parts into a single draw per material. */
@@ -115,6 +115,7 @@ export function sign(parent:T.Object3D,text:string,x:number,y:number,z:number,w:
   const obj=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}))
   obj.rotation.y=angle;obj.position.set(x,y,z)
   parent.add(obj)
+  return obj
 }
 
 export class Walls {

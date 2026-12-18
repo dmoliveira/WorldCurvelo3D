@@ -163,22 +163,32 @@ function station(b:Batch) {
 
 function civic(b:Batch,church:boolean) {
   const w=church?18:29
-  const trim=church?0xb8915b:0x755842
+  const trim=church?0xe8bc75:0x755842
   b.add('wall',0xfcf3da,0,5,0,w,10,church?42:24)
   const face=b.at(0,0,church?21:12)
   if(church) {
-    gable(b,0,10,0,w+.32,4.5,42.6,trim)
-    cross(b,0,15.44,21)
+    gable(b,0,10,0,w+.32,2.36,42.6,0x99492f)
+    b.box(cream,0,10.06,21.26,12,2.56,.51)
+    b.add('disk',cream,0,11.1,21.57,6.1,5.37,1)
+    b.add('arch',trim,0,11.1,21.64,6.1,5.37,.9)
+    cross(b,0,14.34,21.47)
     for(const s of sides) {
       b.box(cream,s*7,7.8,19,3.9,15.6,5.24)
       for(const y of [1,9.9,11,15.6])b.box(trim,s*7,y,19,4.32,.4,5.63)
-      portal(b,s*7,11.71,21.63,1.8,1.98,trim)
-      b.add('spire',trim,s*7,17.82,19,5.24,4.6,5.24)
+      portal(b,s*7,11.71,21.63,1.44,1.98,trim)
+      for(const k of sides) {
+        b.box(trim,s*7+k*1.75,7.9,21.65,.32,15.6,.31)
+        b.add('spire',cream,s*7+k*1.75,16.41,21.65,.58,1.45,.58)
+      }
+      portal(b,s*7,6.15,21.65,1.14,1.78,trim)
+      portal(b,s*3.59,6.15,21,1.14,1.78,trim)
+      b.add('spire',white,s*7,17.82,19,5.24,4.6,5.24)
       cross(b,s*7,20.72,19)
       for(let i=0;i<7;i++) portal(b.at(9*s,0,i*5.55-18,s*pi/2),0,3,0,1.9,3.25,trim)
     }
-    rose(face,8.52,.17,1.61,trim)
-    for(const x of [-6.95,0,6.95])portal(face,x,0,x?.65:.05,2.73,4.33,trim,true)
+    rose(face,11.26,.78,1.25,trim)
+    gable(face,0,4.96,.5,5.24,1.32,1,trim)
+    portal(face,0,0,.05,2.73,3.64,trim,true)
   } else {
     for(let i=-4;i<=4;i++) {
       portal(face,i*3,6,0,1.48,2.33,trim)
@@ -208,7 +218,39 @@ export async function landmarks(scene:T.Scene,m:Materials,ground:Ground,walls:Wa
   build(117,-745,.2,basilica);walls.add(117,-745,23.2,43.5,.2)
   const depot=build(-24.2,397,pi/2,station)
   sign(depot,'CURVELO',0,5.75,9.1,3.25,.67)
-  sign(depot,'1905',0,4.42,6.86,1.2,.47)
+  const today=new T.Group(),old=new T.Group()
+  depot.add(today,old)
+  sign(old,'1905',0,4.42,6.86,1.2,.47)
+  sign(today,'CENTRO CULTURAL',0,4.45,6.89,3.97,.57,0,'#f7eacc','#345747')
+  sign(today,'MUSEU DA CIDADE',-6.46,4.54,7.03,4,.56)
+  sign(today,'BIBLIOTECA INFANTIL',28.7,4.54,7.03,4.4,.56)
+  const exhibition=new Batch()
+  for(const k of sides){
+    exhibition.box(0xffead2,k*1.4,1.98,0,.1,4,12)
+    for(let j=0;j<3;j++) {
+      const z=(j-1)*3.62
+      exhibition.box(0x563b31,k*1.29,1.7,z,.18,1.51,2.58)
+      const map=new T.TextureLoader().load(`./art/${['saogeraldo','virginia','estacao'][j]}.webp`)
+      map.colorSpace=T.SRGBColorSpace
+      const photo=new T.Mesh(new T.PlaneGeometry(2.43,1.37),new T.MeshBasicMaterial({map}))
+      photo.position.set(k*1.18,1.7,z);photo.rotation.y=-k*pi/2;today.add(photo)
+    }
+  }
+  today.add(exhibition.build(m))
+  const rails=new Batch()
+  for(const k of sides)rails.add('brass',0x645448,0,.057,-11+k*.76,120,.14,.08)
+  for(let i=0;i<158;i++)rails.box(brown,i*.75-59,.013,-11,.2,.07,2.54)
+  for(const k of sides){
+    const train=rails.at(k*15,0,-11)
+    train.box(0x335644,0,1.83,0,18,2.56,3.04)
+    train.box(cream,0,2.59,0,18.04,1.42,3.06)
+    train.box(iron,0,3.42,0,18.51,.36,3.29)
+    for(const s of sides) {
+      for(let j=-5;j<=5;j++)train.add('glass',0x375168,j*1.45,2.59,s*1.54,1.07,1,.07)
+      for(const x of [-7,-5.8,5.8,7])train.add('post',iron,x,.49,s*.89,.86,.28,.86,0,0,pi/2)
+    }
+  }
+  old.add(rails.build(m))
   for(const k of sides)walls.add(-24.2,397+k*25.55,48.3,13.6,pi/2)
   build(172,-287,0,b=>civic(b,true));walls.add(172,-287,18,43)
   const hall=build(132,-259,pi/2,b=>civic(b,false));walls.add(132,-259,29,24,pi/2)
@@ -269,6 +311,24 @@ export async function landmarks(scene:T.Scene,m:Materials,ground:Ground,walls:Wa
   for(const [z,w] of [[-8,6.8],[-.15,6.6],[-15.85,6.6]])walls.add(133,-8+z+8,25.5,w)
   walls.add(148,-8,7.4,14)
   cinema.add(b.build(m))
-  sign(cinema,'CINE TEATRO VIRGÍNIA',0,3.65,3.32,10.21,.89,0,'#ffd889','#6a352a')
-  return models
+  const historic=sign(cinema,'CINE TEATRO VIRGÍNIA',0,3.65,3.32,10.21,.89,0,'#ffd889','#6a352a')
+  const modern=sign(cinema,'V I R G Í N I A',0,3.65,3.32,10.21,.89,0,'#ffefd9','#593932')
+  const coaches=new Walls()
+  for(const k of sides)coaches.add(-35.2,397+k*15,3.3,18.5)
+  function era(present:boolean) {
+    modern.visible=today.visible=present
+    historic.visible=old.visible=!present
+    for(const name of ['Parapet','Upper','Mullions']){
+      const part=outside.getObjectByName(name) as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>
+      part.material.color.set(present?0xb27357:0xffffff)
+    }
+    for(const name of ['StallsSeats','StallsBacks','GallerySeats','GalleryBacks']){
+      const part=inside.getObjectByName(name) as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>
+      const colors=part.geometry.getAttribute('color')
+      const c=new T.Color(present?0xc1c679:0x82261d)
+      for(let i=0;i<colors.count;i++)colors.setXYZ(i,c.r,c.g,c.b)
+      colors.needsUpdate=true
+    }
+  }
+  return {models,era,coaches}
 }

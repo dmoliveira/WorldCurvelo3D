@@ -142,6 +142,47 @@ progress {width:135px;accent-color:var(--gold);height:6px}
 .reticle {top:50%;width:5px;height:5px;background:#fff;border-radius:50%;box-shadow:0 0 5px #000;transform:translate(-50%,-50%)}
 .chip {bottom:9%;border:1px solid #fff5d547;border-radius:8px;text-align:center;background:#0a1716d9;padding:11px 20px;font-size:14px;max-width:90%;width:max-content}
 #interact {bottom:21%;color:var(--gold);font-weight:700}
+.map-stop {display:flex;align-items:center}
+.navigate {height:41px;width:41px;flex:none;border:1px solid #fffbdf33;color:var(--gold);border-radius:50%}
+.navigate svg {width:17px;transform:rotate(32deg)}
+.navigate:hover,.navigate.selected {color:#142420;background:var(--gold)}
+.postcard {display:block;width:100%;height:138px;border-radius:6px;margin-top:14px;object-fit:cover;object-position:75% 58%}
+.waypoint {font-size:14px;color:var(--gold);width:100%;margin-top:18px}
+.waypoint svg {width:17px}
+#compass {position:absolute;top:4%;left:50%;transform:translateX(-50%);flex-direction:column;gap:5px;text-shadow:0 1px 4px #0007}
+#scale {width:min(27vw,350px);height:39px;display:block;overflow:hidden;position:relative;background:linear-gradient(90deg,transparent,#09181794 18%,#09181794 82%,transparent);mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent)}
+#scale span {position:absolute;bottom:8px;transform:translateX(-50%);font-size:12px;font-weight:800}
+#scale span:after {content:"";display:block;height:6px;width:1px;background:#fff9;margin:auto}
+#scale span:empty:after {height:4px}
+.pointer {position:absolute;top:32px;border:5px solid transparent;border-bottom-color:var(--gold);border-top:none}
+#guide,#era {font-size:13px;display:flex;align-items:center;gap:7px;background:#071515b8;color:var(--paper);border-radius:6px;padding:6px 11px}
+#guide svg,#era svg {width:15px;height:15px;color:var(--gold)}
+#guide svg {fill:var(--gold)}
+#era {position:absolute;top:calc(4% + 70px);left:var(--edge)}
+#era kbd {font-size:10px;padding:1px 4px}
+#interact:active,#compass:active {transform:translateX(-50%) scale(.97)}
+@media(max-width:1000px) {
+  #scale {width:240px}
+  #district {font-size:13px;padding:9px 10px;max-width:30vw}
+  #era {top:calc(4% + 70px)}
+  .utilities {gap:7px}
+  .playing .utilities .round {width:37px;height:37px}
+}
+@media(max-width:790px) {
+  #compass {top:92px}
+  #era {top:60px;left:auto;right:12px}
+  #era kbd {display:none}
+  #guide,#era {font-size:11px;padding:4px 9px}
+  #district {max-width:46vw}
+  .navigate {width:34px;height:34px}
+}
+@media(max-height:580px) and (orientation:landscape) {
+  #compass {top:10px}
+  #scale {width:165px}
+  #guide {max-width:165px;font-size:10px}
+  #district {max-width:26vw}
+  #era {left:var(--edge);top:86px;right:auto}
+}
 .touch {display:none}
 @media(pointer:coarse) {
   .touch {display:block}
@@ -150,8 +191,8 @@ progress {width:135px;accent-color:var(--gold);height:6px}
   #stick span {width:48px;height:48px;background:#fff8eaaa;border-radius:50%}
   #jump,#run {width:54px;height:54px;right:7%;background:#10201cb0}
   #run {bottom:calc(12% + 64px)}
-  .chip {bottom:31%}
-  #interact {bottom:36%}
+  .chip {bottom:6%;font-size:12px;padding:7px 12px}
+  #interact {bottom:max(29%,calc(12% + 124px))}
 }
 @media(max-aspect-ratio: 6/5) {
   main {--title:min(10vw,11vh);left:31%}

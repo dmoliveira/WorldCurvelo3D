@@ -1,0 +1,100 @@
+import {chromium} from 'playwright'
+import assert from 'node:assert/strict'
+import {mkdir} from 'node:fs/promises'
+
+const base=process.argv[2]||'http://127.0.0.1:46039/WorldCurvelo3D/'
+await mkdir('artifacts',{recursive:true})
+const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
+const errors=[]
+async function pageFor(mobile){
+  const page=await browser.newPage({hasTouch:mobile,isMobile:mobile,viewport:mobile?{width:390,height:844}:{width:960,height:600}})
+  page.setDefaultTimeout(45000)
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,500))})
+  page.on('pageerror',e=>errors.push(e.message))
+  page.on('response',r=>{if(r.status()>=400)errors.push(r.url())})
+  await page.goto(base)
+  await page.locator('#play').click()
+  await page.locator('#world').waitFor()
+  return page
+}
+async function desktop() {
+  const p=await pageFor(false)
+  const guide=p.locator('#guide')
+  assert.match(await guide.innerText(),/São Geraldo · 36 m/)
+  const key=k=>p.keyboard.press(k)
+  await key('t')
+  assert.match(await p.locator('#era').innerText(),/1963/)
+  assert.match(await guide.innerText(),/36 m/)
+  await key('e')
+  await p.getByText(/1906,/).waitFor()
+  await p.locator('#next-stop').click()
+  assert.match(await guide.innerText(),/Estação/)
+  await key('m')
+  await p.locator('.navigate').last().click()
+  await key('t')
+  assert.match(await guide.innerText(),/São Geraldo/)
+  await key('m')
+  // This approach is perpendicular to the face of the city hall. The basilica
+  // starts on a diagonal, where continued forward input slides along the wall.
+  await p.locator('.place').nth(3).click()
+  await p.keyboard.down('w')
+  await p.waitForFunction(()=>parseInt(document.querySelector('#guide').innerText.split('·')[1])<13)
+  await p.keyboard.down('Shift')
+  await p.waitForFunction(()=>parseInt(document.querySelector('#guide').innerText.split('·')[1])<10)
+  await p.keyboard.up('Shift')
+  await p.keyboard.down('r')
+  await p.waitForFunction(()=>parseInt(document.querySelector('#guide').innerText.split('·')[1])<3)
+  // Keep pressing into the facade for several frames to test the solid portal.
+  await p.evaluate(async()=>{for(let i=0;i<8;i++)await new Promise(requestAnimationFrame)})
+  await p.keyboard.up('w')
+  assert.match(await guide.innerText(),/· [0-2] m/)
+  await p.screenshot({path:'artifacts/portal.jpg'})
+  await p.keyboard.down('s')
+  await p.waitForFunction(()=>parseInt(document.querySelector('#guide').innerText.split('·')[1])>10)
+  await p.keyboard.up('s');await p.keyboard.up('r')
+  await p.keyboard.down('ArrowLeft')
+  await p.waitForFunction(()=>document.querySelector('#interact').hidden)
+  await p.keyboard.up('ArrowLeft')
+  await key('p')
+  await p.locator('dialog [data-open=settings]').click()
+  await p.locator('#weather').selectOption('Chuva')
+  await p.locator('#time').selectOption('Noite')
+  await p.locator('dialog [data-open=close]').click()
+  await p.screenshot({path:'artifacts/night.jpg'})
+  await key('m')
+  await p.locator('.place').nth(2).click()
+  assert.match(await guide.innerText(),/Virgínia/)
+  await key('e')
+  await p.getByText(/950 lugares/).waitFor()
+  await key('Escape')
+  await p.reload()
+  await p.locator('nav [data-open=map]').click()
+  await p.getByText(/2 de 6 descobertos/).waitFor()
+  console.log('Desktop: era, two history cards, compass, walk/run/sprint, collision, reverse, turn, night rain and saved progress OK')
+  await p.close()
+}
+async function phone() {
+  const p=await pageFor(true)
+  await p.screenshot({path:'artifacts/phone-game.jpg'})
+  await p.locator('#run').tap()
+  await p.locator('#run').tap()
+  const cdp=await p.context().newCDPSession(p)
+  const {x,y,width,height}=await p.locator('#stick').boundingBox()
+  const touch=(type,offset)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:x+width/2,y:y+height/2-offset}]})
+  await touch('touchStart',0);await touch('touchMove',42)
+  await p.waitForFunction(()=>parseInt(document.querySelector('#guide').innerText.split('·')[1])<7)
+  await touch('touchEnd',0)
+  await p.locator('#interact').tap()
+  await p.locator('dialog').waitFor()
+  assert.match(await p.locator('dialog').innerText(),/São Geraldo/)
+  console.log('Touch: sprint, joystick, approach and open landmark OK')
+  await p.close()
+}
+try {
+  await desktop()
+  await phone()
+} finally {
+  await browser.close()
+  if(errors.length)console.error(errors)
+}
+assert.deepEqual(errors,[])
