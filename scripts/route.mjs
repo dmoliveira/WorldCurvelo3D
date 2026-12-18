@@ -64,13 +64,18 @@ try{
     g.switchEra()
     if(blocked(...g.position))throw new Error('Player trapped inside the train on era switch')
     route.reverse()
-    return [modern,scan()]
+    const past=scan()
+    g.position=[-8,503]
+    g.city.update(...g.position)
+    g.switchEra()
+    if(blocked(...g.position))throw new Error('Player trapped inside the fitness station on return to Hoje')
+    return [modern,past]
   })
   for(const result of results) {
     console.log(result)
     assert(Math.abs(result.metres-1484)<14.84)
     assert(result.maxStep<.18)
-    assert.equal(result.viewpoints,15)
+    assert.equal(result.viewpoints,18)
     assert.deepEqual(result.obstacles,[])
   }
 } finally {

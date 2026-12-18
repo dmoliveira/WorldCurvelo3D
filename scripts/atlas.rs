@@ -44,6 +44,7 @@ fn main() {
     let mut streets = vec![];
     let mut parks = vec![];
     let mut plots = vec![];
+    let mut tree_rows = vec![];
     let mut sites = vec![];
     let mut waterways = vec![];
     let mut tracks = vec![];
@@ -60,6 +61,15 @@ fn main() {
         let p = &f["properties"];
         let shape = &f["geometry"];
         let coords = &shape["coordinates"];
+        if p["natural"] == "tree_row" {
+            // One row around a waterway is a closed way in the handoff.
+            let row = if shape["type"] == "Polygon" {
+                &coords[0]
+            } else {
+                coords
+            };
+            tree_rows.push(coordinates(&line(row)));
+        }
         if p["waterway"].is_string() || p["railway"] == "rail" {
             let lines = if p["railway"] == "rail" {
                 &mut tracks
@@ -95,12 +105,18 @@ fn main() {
         if shape["type"] == "Polygon" {
             let kind = if p["landuse"] == "grass" {
                 Some("grass")
-            } else if let Some(activity @ ("pitch" | "swimming_pool")) = p["leisure"].as_str() {
-                Some(activity)
+            } else if p["natural"] == "wood" {
+                Some("wood")
             } else {
-                p["amenity"]
-                    .as_str()
-                    .filter(|v| matches!(*v, "fountain" | "parking"))
+                match p["leisure"].as_str() {
+                    Some(
+                        v @ ("pitch" | "stadium" | "swimming_pool" | "fitness_station"
+                        | "playground"),
+                    ) => Some(v),
+                    _ => p["amenity"]
+                        .as_str()
+                        .filter(|v| matches!(*v, "fountain" | "parking")),
+                }
             };
             if let Some(kind) = kind {
                 let mut plot = json!([p["id"], kind, coordinates(&line(&coords[0]))]);
@@ -169,7 +185,7 @@ fn main() {
     write(
         "streets.json",
         json!({"roads": streets,"route": route,"parks":parks,"plots":plots,"sites":sites,
-               "waterways":waterways,"tracks":tracks,"points":points}),
+               "waterways":waterways,"tracks":tracks,"points":points,"treeRows":tree_rows}),
     );
     // Oriented rectangles are both foundations and collision proxies. Keep one
     // centroid owner per 128 m cell. Meter precision is retained until export.

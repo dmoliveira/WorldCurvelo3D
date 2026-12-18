@@ -47,6 +47,47 @@ export function lotFront(atlas:Streets,lot:typeof neighbours[number]){
 }
 
 export const sportsName='Centro Esportivo Municipal Prefeito Paulo Dayrell'
+// The two club pitches have mapped corners inside the grounds. At the
+// municipal stadium only the perimeter is available, so we fit a playing
+// surface to its long axis. Keep that estimate out of the published atlas.
+export function stadiums(atlas:Streets){
+  return [
+    {id:'w509884215',field:'w341330789',name:'Estádio Paulo Salvo Filho',square:'Praça Antônio Gabriel Diniz Júnior',side:1,trim:0xb32728},
+    {id:'w509884216',field:'w130159493',name:'Estádio Amin Tanure',square:'Jardim América',side:-1,trim:0x323635},
+    {id:'w510224877',field:null,name:'Estádio Municipal Othon Lynch Bezerra de Mello',square:'Curvelo · Minas Gerais',side:1,trim:0x285877}
+  ].map(lot=>{
+    const corners=atlas.plots.find(([id])=>id===(lot.field??lot.id))![2].slice(0,4)
+    const span=(i:number)=>Math.hypot(corners[i][0]-corners[i+1][0],corners[i][1]-corners[i+1][1])/100
+    if(span(0)>span(1))corners.push(corners.shift()!)
+    const [[x,z],[u,v]]=corners
+    const frame=frontage([x/100,z/100],[u/100,v/100],-span(1)/2)
+    const w=Math.min(70,span(0)-2),d=Math.min(105,span(1)-3)
+    const edge=-lot.side*w/2
+    const view={
+      name:lot.name,square:lot.square,at:frame.world(0,0),entry:frame.world(edge,0),
+      spawn:frame.world(edge-lot.side*4,18),look:frame.world(0,-12),pitch:.032
+    }
+    const stand=frame.world(lot.side*(w/2+8.7),0)
+    return {...lot,frame,w,d,view,stand}
+  })
+}
+
+// Sample the mapped rows at regular intervals, independent of streamed
+// terrain cells. The source line does not locate individual trunks.
+export function rowTrees(atlas:Streets){
+  const trees:Pair[]=[]
+  for(const line of atlas.treeRows){
+    let at=.5
+    for(let i=1;i<line.length;i++){
+      const [x,z]=line[i-1],[u,v]=line[i]
+      const len=Math.hypot(u-x,v-z)/100
+      for(;at<len;at+=9)trees.push([(x+(u-x)*at/len)/100,(z+(v-z)*at/len)/100])
+      at-=len
+    }
+  }
+  return trees
+}
+
 export function localSights(atlas:Streets):(Viewpoint & {at:Pair,square:string})[]{
   return [
     {name:'Coreto da Praça Tiradentes',square:'Praça Tiradentes',at:coretoCentre,look:coretoCentre,entry:[coretoCentre[0],coretoCentre[1]-5],spawn:[169.6,-214.4],pitch:.083},
@@ -59,7 +100,8 @@ export function localSights(atlas:Streets):(Viewpoint & {at:Pair,square:string})
       const {name,entry}=lotFront(atlas,lot)
       const square=lot.id==='w491352729'?'Praça Tancredo Neves':'Avenida Antônio Olinto'
       return {name,square,entry,at:[lot.bounds[0],lot.bounds[1]] as Pair,spawn:lot.spawn,pitch:lot.pitch}
-    })
+    }),
+    ...stadiums(atlas).map(lot=>lot.view)
   ]
 }
 

@@ -29,7 +29,7 @@ const normalize=(s:string)=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'
 const fromCM=([x,z]:Pair):Pair=>[x/100,z/100]
 const names=['Estação','Leque e Palco','Cine Virgínia','Prefeitura','Matriz','Basílica']
 // Replace the handoff's approximate road-node arrivals with model entrances.
-const replaced=new Set([0,2,3,4,8,9,10,12,15,16,29])
+const replaced=new Set([0,2,3,4,8,9,10,12,15,16,22,29])
 
 export async function drawMap(canvas:HTMLCanvasElement,player:Player|undefined,visit:(i:number|Viewpoint)=>void,guide:(p:Waypoint)=>void){
   const [atlas,data]=await Promise.all([streets(),blocks(),document.fonts.ready])
@@ -47,6 +47,7 @@ export async function drawMap(canvas:HTMLCanvasElement,player:Player|undefined,v
   for(const p of places)index.set(p.name,p)
   index.set('Centro Cultural',places[0])
   index.set('Praça da Estação',places[0])
+  index.set('Museu da Cidade',places[0])
   index.set('Cine Virgínia',places[2])
   const sights=localSights(atlas)
   const more=root.parentElement!.querySelector<HTMLSelectElement>('#sights')!
@@ -54,6 +55,8 @@ export async function drawMap(canvas:HTMLCanvasElement,player:Player|undefined,v
     index.set(sight.name,sight)
     more.add(new Option(sight.name,sight.name))
     if(sight.name==='Praça de Esportes')index.set(sportsName,sight)
+    if(sight.name==='Estádio Paulo Salvo Filho')index.set('Estádio Salvo Filho',sight)
+    if(sight.name==='Terminal Rodoviário')index.set('Rodoviária de Curvelo',sight)
   }
   for(const [i,[name,,entry]] of atlas.points.entries()){
     if(!replaced.has(i)&&name!==places[0].square&&!index.has(name))index.set(name,{name,entry})
@@ -258,12 +261,19 @@ export async function drawMap(canvas:HTMLCanvasElement,player:Player|undefined,v
     const query=normalize(search.value)
     if(!query){clear();overview();return}
     selected=undefined;more.value='';hideActions();redraw()
+    // "Salvo Filho" names both a stadium and a street. Offer the visit
+    // first, while a precise street query still selects that street.
+    const rank=([name,target]:[string,Waypoint])=>{
+      const value=normalize(name)
+      return value===query?-1:value.indexOf(query)+(canVisit(target)?0:100)
+    }
     const matches=Array.from(index).filter(([name])=>normalize(name).includes(query))
-      .sort(([a],[b])=>normalize(a).indexOf(query)-normalize(b).indexOf(query)).slice(0,6)
+      .sort((a,b)=>rank(a)-rank(b))
+      .filter(([,target],i,all)=>all.findIndex(([,other])=>other===target)===i).slice(0,6)
     results.hidden=false
     results.replaceChildren(...matches.map(([name,p])=>{
       const button=document.createElement('button')
-      button.textContent=name
+      button.textContent=normalize(p.name).includes(query)?p.name:name
       button.onclick=()=>focus(p)
       return button
     }))

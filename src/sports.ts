@@ -1,5 +1,5 @@
 import {Batch,pi,Walls} from './kit'
-import {gymCentre} from './placement'
+import {gymCentre,type stadiums} from './placement'
 import type {Pair} from './places'
 import type {Ground} from './landmarks'
 
@@ -71,10 +71,13 @@ export function sportsHalls(b:Batch,walls:Walls,ground:Ground){
       for(const k of [-1,1]){
         hall.box(steel,u,top-.17,k*d/2,w/segments+.12,.26,.19,0,slope)
         if(closed){
-          hall.box(0xa5b7be,u,(top+3.5)/2-.095,k*d/2,w/segments+.01,top-3.5,.12)
+          hall.box(0x738d9f,u,(top+3.5)/2-.095,k*d/2,w/segments+.01,top-3.5,.12)
           const start=i===segments/2?3.5:0
           hall.box(steel,u-w/(2*segments),(height(a)+start)/2,k*d/2,.13,height(a)-start,.23)
-          if(Math.abs(u)>3)hall.box(0xdcded6,u,1.75,k*d/2,w/segments+.02,3.5,.18)
+          if(Math.abs(u)>3){
+            hall.box(0xa5b5bf,u,1.75,k*d/2,w/segments+.02,3.5,.18)
+            hall.box(steel,u,.32,k*d/2,w/segments+.03,.72,.23)
+          }
         }
       }
     }
@@ -131,5 +134,122 @@ export function sportsHalls(b:Batch,walls:Walls,ground:Ground){
       }
       court.add('ring',white,0,.031,0,5.91,5.91,.17,0,0,pi/2)
     }
+  }
+}
+
+// Open terraces, goals and lighting are estimates. The frame follows the
+// field rather than the street; collision and paint use the same transform.
+export function stadium(b:Batch,walls:Walls,ground:Ground,lot:ReturnType<typeof stadiums>[number],ring:Pair[]){
+  const {frame,w,d,side,trim}=lot
+  const field=b.at(frame.east,ground(frame.east,frame.south),frame.south,frame.yaw)
+  // Follow the parcel, not the pitch, leaving passages on each long edge.
+  // Inset the fence slightly to keep the street-side pavements clear.
+  const inset=([u,v]:Pair)=>[.96*u/100+.04*frame.east,.96*v/100+.04*frame.south]
+  for(let i=1;i<ring.length;i++){
+    const [a,c]=inset(ring[i-1]),[u,v]=inset(ring[i])
+    const length=Math.hypot(u-a,v-c),steps=Math.ceil(length/4),span=length/steps
+    const angle=Math.atan2(c-v,u-a)
+    for(let j=0;j<steps;j++){
+      if(steps>7&&Math.abs(j-(steps-1)/2)<1)continue
+      const t=(j+.5)/steps,x=a+t*(u-a),z=c+t*(v-c)
+      const fence=b.at(x,ground(x,z),z,angle)
+      fence.box(0xddd1ae,0,.36,0,span+.04,1.22,.17)
+      fence.box(trim,0,.96,0,span+.04,.15,.19)
+      fence.box(steel,-span/2,1.39,0,.082,2.96,.082)
+      for(let k=0;k<=4;k++)fence.box(steel,0,1.36+k*.37,0,span+.03,.026,.031)
+      walls.add(x,z,span,.17,angle)
+    }
+  }
+  const line=(x:number,z:number,width:number,depth:number)=>field.box(white,x,-.033,z,width,.016,depth)
+  line(0,0,w,.115)
+  // A torus scales its tube with its radius. Use thin segments for the
+  // regulation centre circle instead of the broad small-court marking.
+  const r=9.15
+  for(let i=0;i<54;i++){
+    const angle=i*2*pi/54
+    field.box(white,r*Math.sin(angle),-.031,r*Math.cos(angle),2*r*Math.tan(pi/54),.015,.12,angle)
+  }
+  for(const k of [-1,1]){
+    const end=k*d/2
+    line(k*w/2,0,.115,d);line(0,end,w,.115)
+    for(const [span,depth] of [[40.32,16.5],[18.32,5.5]]){
+      line(0,end-k*depth,span,.115)
+      for(const j of [-1,1])line(j*span/2,end-k*depth/2,.115,depth)
+    }
+    field.add('post',white,0,-.031,end-11*k,.24,.018,.24)
+    const goal=field.at(0,0,end,k>0?0:pi)
+    goal.box(white,0,2.44,0,7.44,.12,.12)
+    for(const s of [-1,1]){
+      goal.add('post',white,s*3.66,1.2,0,.12,2.5,.12)
+      walls.add(...frame.world(s*3.66,end),.12,.12)
+      goal.box(white,s*3.66,1.19,.92,.055,3.1,.055,0,0,-.66)
+      const x=s*(w/2+4),z=k*(d/2-6)
+      const mast=field.at(x,0,z,s<0?pi/2:-pi/2)
+      mast.add('post',0x8a9090,0,7.95,0,.23,16.2,.23)
+      mast.box(steel,0,16,0,3.4,1.8,.21)
+      for(let i=-2;i<=2;i++)for(let j=0;j<2;j++)
+        mast.add('light',white,i*.65,15.59+j*.82,.17,.54,.68,.19)
+      walls.add(...frame.world(x,z),.26,.26)
+    }
+    for(let n=-18;n<=18;n++)
+      goal.box(0xe2e2d9,n*.2,1.19,.92,.017,3.08,.017,0,0,-.66)
+    for(let n=0;n<12;n++)goal.box(0xe2e2d9,0,2.4-.21*n,n*.16,7.32,.017,.017)
+  }
+  const x=side*(w/2+8.7)
+  const stand=field.at(x,0,0,side>0?-pi/2:pi/2)
+  for(let n=0;n<8;n++){
+    const h=.41*(n+1)
+    stand.box(0xb8b3a5,0,h/2-.09,2.7-.79*n,34,h+.18,.81)
+    for(let j=-1;j<=1;j++)stand.box(n%3?trim:lot.id==='w509884215'?0x211e1e:white,10.86*j,h,2.7-.79*n,9.9,.13,.59)
+  }
+  for(let n=-3;n<=3;n++){
+    stand.box(steel,n*5.5,3.58,-3.15,.19,7.22,.23)
+    stand.box(steel,n*5.5,6.78,0,.19,.31,9,0,0,.08)
+  }
+  stand.box(0xe8e3cb,0,7.03,0,36,.23,9.34,0,0,.08)
+  stand.box(trim,0,6.35,4.62,36,1.45,.16)
+  walls.add(...frame.world(x,0),6.44,34,frame.yaw)
+}
+
+// Small groups follow the narrow exercise strips in the station square
+// and on Av. Integração. Individual machines are illustrative.
+const exercise:Record<string,Pair[]>={
+  w558545269:[[-9,310],[-8,324],[-4,340],[6.5,366],[7.8,374]],
+  w558545268:[[-8,503],[-8.5,507]],
+  w550301145:[[-34.8,1049],[-35.3,1055],[-35.7,1061]],
+  w550303962:[[-123,1317],[-119,1321],[-126,1324],[-118,1329]]
+}
+export function fitness(b:Batch,walls:Walls,ground:Ground,id:string){
+  const yellow=0xffb533,blue=0x206b89
+  for(const [i,[x,z]] of (exercise[id]??[]).entries()){
+    const equipment=b.at(x,ground(x,z),z,.27*i)
+    if(i%2){
+      for(const k of [-1,1]){
+        equipment.add('post',blue,k*.84,1.15,0,.094,2.5,.094)
+        equipment.add('post',yellow,0,1.85+k*.49,0,.061,1.69,.061,0,pi/2)
+      }
+    }else{
+      equipment.add('post',blue,0,.7,0,.13,1.66,.13)
+      for(const k of [-1,1]){
+        equipment.add('ring',yellow,k*.5,1.2,0,.8,.8,.8)
+        equipment.box(blue,k*.52,1.2,0,.97,.056,.058)
+        equipment.box(yellow,k*.48,1.2,0,.043,.69,.047)
+        equipment.add('post',blue,k*.5,1.55,.092,.05,.21,.05,0,0,pi/2)
+      }
+    }
+    walls.add(x,z,1.8,.2,.27*i)
+  }
+}
+export function playground(b:Batch,walls:Walls,ground:Ground){
+  const blue=0x1c6d90,red=0xc75234
+  for(const [x,z] of [[-86,1315],[-91,1327]]){
+    const swing=b.at(x,ground(x,z),z,-.35)
+    swing.box(red,0,2.64,0,5.3,.14,.14)
+    for(const k of [-1,1])for(const s of [-1,1]){
+      swing.box(blue,k*2.45,1.27,s*.61,.11,3,.11,0,0,-s*.43)
+      swing.box(steel,k*1.12+s*.34,1.56,0,.028,2.1,.028)
+    }
+    for(const k of [-1,1])swing.box(0xe69327,k*1.12,.53,0,.89,.1,.47)
+    walls.add(x,z,5.04,.67,-.35)
   }
 }

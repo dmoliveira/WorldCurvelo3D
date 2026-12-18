@@ -1,4 +1,4 @@
-import {coretoCentre} from './placement'
+import {coretoCentre,rowTrees,stadiums} from './placement'
 import type {Blocks,Pair,Streets,Waypoint} from './places'
 
 // The main map and the HUD share these paths. Map coordinates are local
@@ -15,8 +15,11 @@ export class Cartography {
   streets=new Map<string,Path2D>()
   arrows:{x:number,z:number,yaw:number}[]=[]
   parks=new Path2D()
+  trees=new Path2D()
   lawns=new Path2D()
   pitches=new Path2D()
+  recreation=new Path2D()
+  markings=new Path2D()
   parking=new Path2D()
   water=new Path2D()
   streams=new Path2D()
@@ -27,8 +30,28 @@ export class Cartography {
   constructor(atlas:Streets,blocks:Blocks){
     this.tour=path(atlas.route)
     for(const [wet,ring] of atlas.parks)(wet?this.water:this.parks).addPath(path(ring))
-    const surfaces={grass:this.lawns,pitch:this.pitches,parking:this.parking,fountain:this.water,swimming_pool:this.water}
-    for(const [,kind,ring] of atlas.plots)surfaces[kind].addPath(path(ring))
+    const surfaces={
+      grass:this.lawns,pitch:this.pitches,parking:this.parking,fountain:this.water,swimming_pool:this.water,
+      wood:this.parks,stadium:this.grounds,fitness_station:this.recreation,playground:this.recreation
+    }
+    for(const [id,kind,ring] of atlas.plots){
+      // The gym is tagged as a pitch, but the roof is visible from above.
+      if(id!=='w550313158')surfaces[kind].addPath(path(ring))
+    }
+    for(const [u,v] of rowTrees(atlas)){
+      this.trees.moveTo(u+2.7,v)
+      this.trees.arc(u,v,2.7,0,Math.PI*2)
+    }
+    for(const {frame,w,d,field} of stadiums(atlas)){
+      const matrix=new DOMMatrix().translate(frame.east,frame.south).rotate(-frame.yaw*180/Math.PI)
+      const court=new Path2D()
+      court.rect(-w/2,-d/2,w,d)
+      if(!field)this.pitches.addPath(court,matrix)
+      court.moveTo(-w/2,0);court.lineTo(w/2,0)
+      court.moveTo(9.15,0);court.arc(0,0,9.15,0,2*Math.PI)
+      for(const k of [-1,1])court.rect(-20.16,k*d/2,40.32,-k*16.5)
+      this.markings.addPath(court,matrix)
+    }
     for(const line of atlas.waterways)this.streams.addPath(path(line))
     for(const line of atlas.tracks)this.rail.addPath(path(line))
     for(const [id,,ring] of atlas.sites){
@@ -60,10 +83,14 @@ export class Cartography {
         }
       }
     }
+    // Within the archive and sports grounds, highlight the individual
+    // Microsoft roof outlines instead of colouring the whole parcel.
+    const roofs=new Set([11838,5525,8084,13714,5992])
     for(const [cell,records] of Object.entries(blocks.cells)){
-      const p=new Path2D()
+      const tile=new Path2D()
       for(const record of records){
-        const [x,z,w,d,angle]=record
+        const [x,z,w,d,angle,id]=record
+        const p=roofs.has(id)?this.sites:tile
         if(record.length>7){
           p.moveTo((x+record[7])/100,(z+record[8])/100)
           for(let n=9;n<record.length;n+=2)p.lineTo((x+record[n])/100,(z+record[n+1])/100)
@@ -76,7 +103,7 @@ export class Cartography {
         }
         p.closePath()
       }
-      this.cells.set(cell,p)
+      this.cells.set(cell,tile)
     }
   }
   draw(ctx:CanvasRenderingContext2D,x:number,z:number,w:number,h:number,scale:number,mini=false,selected?:Waypoint){
@@ -101,6 +128,7 @@ export class Cartography {
     stroke(this.grounds,'#a0936e',.85/scale)
     ctx.fillStyle='#386d52';ctx.fill(this.pitches)
     stroke(this.pitches,'#80ac8e',.8/scale)
+    if(scale>=.5)stroke(this.markings,'#b0d2b1',.85/scale)
     ctx.fillStyle='#44534c';ctx.fill(this.parking)
     ctx.fillStyle='#326d80';ctx.fill(this.water)
     ctx.fillStyle='#937e55';ctx.fill(this.sites)
@@ -112,6 +140,11 @@ export class Cartography {
     }
     // Several mapped grass islands are narrower than the estimated road width.
     ctx.fillStyle='#477b53';ctx.fill(this.lawns)
+    ctx.fillStyle='#a88661';ctx.fill(this.recreation)
+    if(scale>=.55){
+      ctx.fillStyle='#295e42';ctx.fill(this.trees)
+      stroke(this.trees,'#689567',.65/scale)
+    }
     stroke(this.rail,'#0d2323',2/scale)
     ctx.setLineDash([5/scale,4/scale]);stroke(this.rail,'#8a9a91',1.4/scale);ctx.setLineDash([])
     stroke(this.tour,'#664828',mini?5/scale:4.4/scale)

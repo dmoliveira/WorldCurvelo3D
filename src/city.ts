@@ -1,15 +1,16 @@
 import * as T from 'three'
 import {Batch,clamp,pi,random,Walls,type Materials} from './kit'
 import {type Pair,type Streets,type Blocks,places,prefs} from './places'
-import {busBays,coretoCentre,gymCentre,localSights,neighbours,parkingSpots,sportsCentre} from './placement'
+import {busBays,coretoCentre,gymCentre,localSights,neighbours,parkingSpots,rowTrees,sportsCentre,stadiums} from './placement'
 import {coach} from './motor'
 import {centroTraffic} from './traffic'
-import {pitch,sportsHalls} from './sports'
+import {fitness,pitch,playground,sportsHalls,stadium} from './sports'
 import type {Ground} from './landmarks'
 
 const foundations=[
   [117,-745,40,62],[-24,421,48,84],[90,-16,73,53],[157,-270,53,56],
   [116,404,36,37],[277,632,41,34],[132,630,69,61],
+  [218,1318,55,63],[950,987,65,53],[-1049,333,76,70],
 ]
 const reservedLots=[
   [116,-745,17,26],[-25,405,9,49],[136,-6,26,16],[172,-288,11,23],[132,-273,15,17],
@@ -163,6 +164,15 @@ function tree(b:Batch,h:number,flower:boolean,seed:number) {
       crown.add(flower?'ipe':'leaf',flower?0xffcf72:0xa79f72,0,rng()*.9,0,width,width,1,rng()+j*pi/4,rng()-.85,rng()-.5)
     }
   }
+}
+// Point-in-polygon in the atlas's centimetre coordinates.
+function inside(x:number,z:number,ring:Pair[]){
+  let hit=false
+  for(let i=1;i<ring.length;i++){
+    const [a,b]=ring[i-1],[c,d]=ring[i]
+    if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)hit=!hit
+  }
+  return hit
 }
 function lamp(b:Batch) {
   const iron=0x25332e
@@ -329,9 +339,13 @@ export class City {
   era=''
   lights:Pair[]=[]
   viewpoints:Pair[]
+  trees:Pair[]
+  fields:ReturnType<typeof stadiums>
   traffic:ReturnType<typeof centroTraffic>
   constructor(public scene:T.Scene,public m:Materials,public blocks:Blocks,public atlas:Streets,public ground:Ground) {
     this.viewpoints=[...places,...localSights(atlas)].map(p=>p.spawn)
+    this.trees=rowTrees(atlas)
+    this.fields=stadiums(atlas)
     this.traffic=centroTraffic(atlas)
     for(const [w,pts,name,id,surface,direction] of atlas.roads) for(let i=1;i<pts.length;i++){
       const x=pts[i-1][0]/100,z=pts[i-1][1]/100,u=pts[i][0]/100-x,v=pts[i][1]/100-z,l=Math.hypot(u,v)
@@ -367,6 +381,8 @@ export class City {
     const group=this.scenery=new T.Group(), ground=this.ground
     this.scene.add(group)
     const b=new Batch(), walls=this.walls=new Walls()
+    const near=(u:number,v:number,r=155)=>Math.hypot(x-u,z-v)<r
+    const woods:Pair[][]=[]
     const road=new Surface(),floor=new Surface(),walk=new Surface(),roofs=new Surface()
     const lawn=new Surface(),water=new Surface(),earth=new Surface(),parking=new Surface(),pool=new Surface()
     this.lights=[]
@@ -378,7 +394,7 @@ export class City {
       ;(wet?water:lawn).patch(ring,ground,-.069)
     }
     for(const [id,kind,ring,surface] of this.atlas.plots){
-      if(kind==='fountain'||!ring.some(([u,v])=>Math.hypot(x-u/100,z-v/100)<276))continue
+      if(kind==='fountain'||!ring.some(([u,v])=>near(u/100,v/100,kind==='wood'?510:276)))continue
       if(id==='w558564711'){
         // The São Geraldo island is off-centre within the traffic loop.
         lawn.patch(ring,ground,.13)
@@ -391,12 +407,28 @@ export class City {
           b.box(0xd8dbcd,px,ground(px,pz)+.025,pz,width+.29,.16,.36,angle)
           walls.add(px,pz,width,.36,angle)
         }
+      }else if(kind==='stadium'){
+        const lot=this.fields.find(f=>f.id===id)!
+        const {frame,w,d}=lot
+        lawn.patch(ring,ground,-.071)
+        lawn.grid(frame.east,frame.south,w+8,d+6,frame.yaw,-.051,ground)
+        stadium(b,walls,ground,lot,ring)
       }else if(kind==='pitch'){
+        if(this.fields.some(f=>f.field===id))continue
         const court=surface==='sand'||surface==='ground'?earth:surface==='concrete'?walk:lawn
         court.patch(ring,ground,-.058)
         if(Math.hypot(x-ring[0][0]/100,z-ring[0][1]/100)<185)pitch(b,ring,ground)
       }else if(kind==='parking')parking.patch(ring,ground,-.057)
-      else lawn.patch(ring,ground,-.062)
+      else if(kind==='fitness_station'||kind==='playground'){
+        if(this.era==='Hoje'){
+          earth.patch(ring,ground,-.048)
+          if(kind==='playground')playground(b,walls,ground)
+          else fitness(b,walls,ground,id)
+        }
+      }else if(kind==='wood'){
+        woods.push(ring)
+        lawn.patch(ring,ground,-.064)
+      }else lawn.patch(ring,ground,-.062)
     }
     if(Math.hypot(x-sportsCentre[0],z-sportsCentre[1])<265)sportsHalls(b,walls,ground)
     // Paved paths through Praça Benedito Valadares and its stage.
@@ -454,10 +486,13 @@ export class City {
     for(const [geom,mat] of [[lawn,this.m.grass],[water,this.m.water],[pool,this.m.pool],[earth,this.m.soil],[parking,this.era==='Hoje'?this.m.tar:this.m.stone]] as const)
       if(geom.indices.length)group.add(geom.mesh(mat))
     group.add(floor.mesh(this.m.stone),walk.mesh(this.m.paving),road.mesh(this.era==='Hoje'?this.m.tar:this.m.stone))
-    const near=(u:number,v:number,r=155)=>Math.hypot(x-u,z-v)<r
     const onStreet=(u:number,v:number,pad=0)=>this.near.some(p=>distanceTo(p,u,v)<p.w/2+pad)
     const reserved=(u:number,v:number,r:number)=>
-      reservedLots.some(([cx,cz,w,d])=>Math.abs(u-cx)<w+r&&Math.abs(v-cz)<d+r)
+      reservedLots.some(([cx,cz,w,d])=>Math.abs(u-cx)<w+r&&Math.abs(v-cz)<d+r)||
+      this.fields.some(({frame,w,d})=>{
+        const [a,c]=frame.local(u,v)
+        return Math.abs(a)<w/2+12+r&&Math.abs(c)<d/2+5+r
+      })
     const cx=Math.floor(x/128),cz=Math.floor(z/128)
     for(let i=cx-2;i<=cx+2;i++) for(let j=cz-2;j<=cz+2;j++) {
       for(const record of this.blocks.cells[`${i}:${j}`]??[]) {
@@ -525,6 +560,20 @@ export class City {
       if(!near(u,v))return
       tree(b.at(u,ground(u,v),v),h,flower,Math.floor(u*419+v*39))
       walls.add(u,v,.51,.51)
+    }
+    for(const [u,v] of this.trees){
+      if(!near(u,v)||walls.blocked(u,v)||onStreet(u,v,.4))continue
+      addTree(u,v,6.9+Math.cos(u*5+v)*1.7)
+    }
+    // The western woodland spans many streamed cells. Keep a stable,
+    // jittered grid and generate only the nearby crowns.
+    for(const ring of woods){
+      for(let i=Math.floor(x/18)-9;i<=Math.floor(x/18)+9;i++)
+        for(let j=Math.floor(z/18)-9;j<=Math.floor(z/18)+9;j++){
+          const rng=random(i*7781+j*2539),u=(i+rng())*18,v=(j+rng())*18
+          if(!near(u,v)||!inside(u*100,v*100,ring)||onStreet(u,v,2)||walls.blocked(u,v))continue
+          addTree(u,v,9+rng()*6,rng()<.07)
+        }
     }
     for(const [u,v,h,fl] of [
       [96,-696,14,0],[101,-714,9,0],[137,-711,11,1],[136,-736,8,0],[106,-762,10,1],

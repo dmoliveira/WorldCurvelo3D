@@ -44,7 +44,12 @@ export function centroTraffic(atlas:Streets){
     // Pinto and back to the centre via Visconde de Ouro Preto.
     circuit(7.2,14,.042,[261409558,0,6],[341330802,0,3],[159181420,13],[491354229,0,12],
       [341330802,2,0],[261409558,6,0],[261412058,8,9],[889148757],[261425407,2,0],
-      [261425408],[123296162,6,7],[509884217])
+      [261425408],[123296162,6,7],[509884217]),
+    // The two carriageways of Integração pass either side of the Pista de
+    // Cooper. Join them via the mapped roundabouts at Jacuí and Othon.
+    circuit(7.5,6,.09,[341326649],[341326691,24],[341326691,0,10],[834651969]),
+    circuit(7.5,7,.03,[834651968],[123296190,28],[328014464,9],[328014464,0,2],
+      [341326702],[341326691,10,24])
   ]
   return {routes,managed}
 }

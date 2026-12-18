@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {Batch,pi,sign,Walls,type Materials} from './kit'
-import {archiveCentre,archiveName,basilicaFrame,cinemaFrame,cinemaScale,gymCentre,matrizFrame,stationFrame,stationEnds,neighbours,lotFront,coretoCentre,fountainCentre} from './placement'
+import {archiveCentre,archiveName,basilicaFrame,cinemaFrame,cinemaScale,gymCentre,matrizFrame,stationFrame,stationEnds,neighbours,lotFront,coretoCentre,fountainCentre,stadiums} from './placement'
 import {fountain} from './fountain'
 import {gymYaw} from './sports'
 import type {Streets} from './places'
@@ -628,6 +628,10 @@ export async function landmarks(scene:T.Scene,m:Materials,ground:Ground,walls:Wa
   const streetSigns:T.Object3D[]=neighbours.map(lot=>neighbour(site(lot.bounds[0],lot.bounds[1],0),atlas,m,walls,lot))
   streetSigns.push(archive(site(...archiveCentre,0),m,walls))
   streetSigns.push(sign(site(...gymCentre,gymYaw),'GINÁSIO · PRAÇA DE ESPORTES',0,4.43,23.81,10.8,1,0,'#f5edd2','#245366'))
+  for(const {stand,frame,side,name,trim} of stadiums(atlas)){
+    const terrace=site(...stand,frame.yaw-side*pi/2)
+    streetSigns.push(sign(terrace,name.toUpperCase(),0,6.35,4.76,27,1.42,0,'#fff6de',`#${trim.toString(16)}`))
+  }
   for(const [x,z,angle,label] of [
     [106,-714,-.26,'PRAÇA SÃO GERALDO'],
     [132,-705,-.96,'AV. JUSCELINO KUBITSCHEK'],

@@ -168,7 +168,11 @@ progress {width:135px;accent-color:var(--gold);height:6px}
 #hud button,#stick {pointer-events:auto}
 .playing footer {font-size:11px;bottom:8px;opacity:.85}
 #district {position:absolute;left:var(--edge);top:4%;display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:7px;background:#081616ac;backdrop-filter:blur(6px)}
-#district small {display:block;margin-top:2px}
+#district {max-width:30vw}
+#district>div {min-width:0}
+#street,#district small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#district small {margin-top:2px}
+#district svg {flex:none}
 .reticle,.chip {position:absolute;left:50%;transform:translateX(-50%)}
 .reticle {top:50%;width:5px;height:5px;background:#fff;border-radius:50%;box-shadow:0 0 5px #000;transform:translate(-50%,-50%)}
 .chip {bottom:9%;border:1px solid #fff5d547;border-radius:8px;text-align:center;background:#0a1716d9;padding:11px 20px;font-size:14px;max-width:90%;width:max-content}
@@ -201,7 +205,7 @@ progress {width:135px;accent-color:var(--gold);height:6px}
 #interact:active,#compass:active {transform:translateX(-50%) scale(.97)}
 @media(max-width:1000px) {
   #scale {width:240px}
-  #district {font-size:13px;padding:9px 10px;max-width:30vw}
+  #district {font-size:13px;padding:9px 10px}
   #era {top:calc(4% + 70px)}
   .utilities {gap:7px}
   .playing .utilities .round {width:37px;height:37px}
@@ -281,6 +285,7 @@ progress {width:135px;accent-color:var(--gold);height:6px}
   .round svg {width:17px}
   #district {font-size:12px;top:max(16px,env(safe-area-inset-top));left:12px;max-width:48%;padding:7px 10px;gap:6px}
   #district small {font-size:10px}
+  #street {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal}
   .playing .utilities {right:12px}
   .playing .utilities #full {display:none}
   .playing footer {font-size:10px}

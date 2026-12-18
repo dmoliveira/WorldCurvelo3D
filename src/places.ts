@@ -5,7 +5,8 @@ export type Pair = [number,number]
 export type Streets = {
   roads: [number,Pair[],string|null,string,string|null,('oneway'|'roundabout')?][]
   parks: [boolean,Pair[]][]
-  plots: [string,'grass'|'pitch'|'swimming_pool'|'fountain'|'parking',Pair[],string?][]
+  plots: [string,'grass'|'pitch'|'swimming_pool'|'fountain'|'parking'|'wood'|'stadium'|'fitness_station'|'playground',Pair[],string?][]
+  treeRows: Pair[][]
   sites: [string,string,Pair[]][]
   points: [string,Pair,Pair][]
   waterways: Pair[][]
@@ -32,7 +33,7 @@ export interface Place extends Viewpoint {
   todayEn:string
   more?:string
 }
-export const inventory = 'https://curvelo.mg.gov.br/wp-content/uploads/2025/12/Listagem-de-Bens-Tombados-e-Inventariados-Atualizacao-2025.pdf'
+export const inventory = 'https://curvelo.mg.gov.br/wp-content/uploads/2026/11/Listagem-de-Bens-Tombados-e-Inventariados-Atualizacao-2026.pdf'
 export const plan = 'https://curvelo.mg.gov.br/wp-content/uploads/2023/04/plano-diretor-P4.pdf'
 export const places: Place[] = [
   {

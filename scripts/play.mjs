@@ -118,13 +118,17 @@ async function desktop() {
   await search.press('Enter')
   await p.locator('#set-guide').click()
   assert.match(await guide.innerText(),/Avenida Dom Pedro II · 11 m/)
-  for(const [query,name] of [['coreto','Coreto da Praça Tiradentes'],['newton correa','Acervo Municipal Newton Corrêa'],['fonte luminosa','Fonte Luminosa · Leque']]){
+  for(const [query,name] of [['coreto','Coreto da Praça Tiradentes'],['newton correa','Acervo Municipal Newton Corrêa'],['salvo filho','Estádio Paulo Salvo Filho'],['fonte luminosa','Fonte Luminosa · Leque']]){
     await key('m')
     await p.locator('#ruler:not(:empty)').waitFor()
     await search.fill(query)
-    await p.locator('#matches button').filter({hasText:name}).click()
+    if(query==='salvo filho'){
+      assert.match(await p.locator('#matches').innerText(),/Rua Salvo Filho/)
+      await search.press('Enter')
+    }else await p.locator('#matches button').filter({hasText:name}).click()
     await p.locator('#visit').click()
     assert.equal(await p.locator('#street').innerText(),name)
+    if(query==='newton correa')assert.equal(await p.locator('#region').innerText(),'Avenida Integração, 50')
   }
   await p.screenshot({path:'artifacts/fonte-night.jpg'})
   await p.reload()
@@ -147,6 +151,7 @@ async function phone() {
   await p.locator('#ruler:not(:empty)').waitFor()
   await p.locator('#locate').tap()
   await p.locator('#overview').tap()
+  assert.equal(await p.locator('#sights option:not([value=""])').count(),12)
   await p.getByLabel('Outros lugares de Curvelo').selectOption('Terminal Rodoviário')
   assert.equal(await p.locator('#search').inputValue(),'Terminal Rodoviário')
   await p.locator('#visit').tap()

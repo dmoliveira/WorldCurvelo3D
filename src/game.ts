@@ -108,6 +108,19 @@ export class Game {
     if(!present&&this.sites.coaches.blocked(...this.position)){
       this.position=stationFrame.world(stationFrame.local(...this.position)[0],-8.5)
     }
+    // A modern exercise station or swing may appear under a walker returning
+    // from 1963. Resolve the overlap before the next movement step.
+    this.city.update(...this.position)
+    if(present&&this.city.walls.blocked(...this.position)){
+      const [x,z]=this.position
+      escape:for(let r=.25;r<=4;r+=.25)for(let j=0;j<16;j++){
+        const p:Pair=[x+r*Math.cos(j*pi/8),z+r*Math.sin(j*pi/8)]
+        if(!this.city.walls.blocked(...p)&&!this.walls.blocked(...p)){
+          this.position=p
+          break escape
+        }
+      }
+    }
     this.sites.era(present)
     el('era').querySelector('span')!.textContent=this.era
     this.lastShadow=[Infinity,Infinity]
