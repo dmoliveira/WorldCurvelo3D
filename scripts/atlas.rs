@@ -43,10 +43,37 @@ fn main() {
         .collect();
     let mut streets = vec![];
     let mut parks = vec![];
+    let mut sites = vec![];
+    let mut waterways = vec![];
+    let mut tracks = vec![];
     for f in read("ways.geojson")["features"].as_array().unwrap() {
         let p = &f["properties"];
         let shape = &f["geometry"];
         let coords = &shape["coordinates"];
+        if p["waterway"].is_string() || p["railway"] == "rail" {
+            let lines = if p["railway"] == "rail" {
+                &mut tracks
+            } else {
+                &mut waterways
+            };
+            match shape["type"].as_str() {
+                Some("LineString") => lines.push(coordinates(&line(coords))),
+                Some("MultiLineString") => lines.extend(
+                    coords
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|ls| coordinates(&line(ls))),
+                ),
+                _ => (),
+            }
+        }
+        if shape["type"] == "Polygon"
+            && p["name"].is_string()
+            && (p["building"].is_string() || p["historic"].is_string())
+        {
+            sites.push(json!([p["id"], p["name"], coordinates(&line(&coords[0]))]));
+        }
         if shape["type"] == "Polygon" && (p["leisure"] == "park" || p["natural"] == "water") {
             parks.push(json!([
                 p["natural"] == "water",
@@ -63,7 +90,15 @@ fn main() {
             "secondary" | "tertiary" => 8,
             _ => 6,
         };
-        let mut add = |ls| streets.push(json!([width, coordinates(&line(ls)), p["name"], p["id"]]));
+        let mut add = |ls| {
+            streets.push(json!([
+                width,
+                coordinates(&line(ls)),
+                p["name"],
+                p["id"],
+                p["surface"]
+            ]))
+        };
         match shape["type"].as_str() {
             Some("LineString") => add(coords),
             Some("MultiLineString") => coords.as_array().unwrap().iter().for_each(add),
@@ -82,9 +117,21 @@ fn main() {
     }
     assert!((length - 1484.).abs() < 14.84);
     println!("Centro: {length:.2} m, {} streets", streets.len());
+    let landmarks = read("landmarks.geojson");
+    let points: Vec<_> = landmarks["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            let p = &f["properties"];
+            let [x, z] = local(&f["geometry"]["coordinates"]);
+            json!([p["name"], [cm(x), cm(z)], p["arrival"]])
+        })
+        .collect();
     write(
         "streets.json",
-        json!({"roads": streets,"route": route,"parks":parks}),
+        json!({"roads": streets,"route": route,"parks":parks,"sites":sites,
+               "waterways":waterways,"tracks":tracks,"points":points}),
     );
     // Oriented rectangles are both foundations and collision proxies. Keep one
     // centroid owner per 128 m cell. Meter precision is retained until export.
@@ -115,18 +162,24 @@ fn main() {
             }
             let y = terrain[((z + 2200.) / 20.).round().clamp(0., 193.) as usize]
                 [((x + 1680.) / 20.).round().clamp(0., 184.) as usize];
-            Some((
-                format!("{tx}:{tz}"),
-                [
-                    cm(x),
-                    cm(z),
-                    cm(w),
-                    cm(d),
-                    (angle * 1000.).round() as i32,
-                    i as i32,
-                    y,
-                ],
-            ))
+            // Retain the original outlines where a single rotated rectangle
+            // would lose wings or courtyards. Store offsets from the same owner.
+            let mut record = vec![
+                cm(x),
+                cm(z),
+                cm(w),
+                cm(d),
+                (angle * 1000.).round() as i32,
+                i as i32,
+                y,
+            ];
+            let ring = poly.exterior();
+            if ring.0.len() > 5 {
+                for p in ring.coords().take(ring.0.len() - 1) {
+                    record.extend([cm(p.x - x), cm(p.y - z)]);
+                }
+            }
+            Some((format!("{tx}:{tz}"), record))
         })
         .collect();
     let mut cells: BTreeMap<_, Vec<_>> = BTreeMap::new();
