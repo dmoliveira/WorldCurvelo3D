@@ -13,7 +13,10 @@ try {
   for(const [id,file] of [[5,'basilica'],[0,'estacao'],[4,'matriz'],[2,'cinema']]){
     await page.keyboard.press('m')
     await page.locator('#map').waitFor()
-    if(file==='estacao')await page.screenshot({path:'docs/images/mapa.jpg',quality:90})
+    if(file==='estacao'){
+      await page.locator('#ruler:not(:empty)').waitFor()
+      await page.screenshot({path:'docs/images/mapa.jpg',quality:90})
+    }
     await page.locator('.place').nth(id).click()
     await page.locator('#world').waitFor()
     if(file==='cinema')await page.keyboard.press('t')
