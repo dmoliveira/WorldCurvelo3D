@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 82" fill="none" stroke="#f4cc86" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <path id="beam" d="M160 31V5m4.35 26.38 3.13-17.72M168.55 32.5l8.2-22.55M172.5 34.35l9-15.59m-5.43 18.09 13.5-16.1m-10.42 19.18 10.73-9m-8.23 12.57 14.72-8.5"/>
+    <g id="ridge">
+      <path d="M4 65h47l13-2 8-3 8 1 11-6 7 1 19-12 7 3 6 4 8-2 14 5 10 6"/>
+      <path d="m117 44-12 13-19 6m29-12-3 5-12 5m18-8-1 4-6 3m-20-5-5 5M72 66h29m-48 4h21m-44-9h20m56-20c-5-5-9-5-12-5 5-2 9 0 11 1 1-4 5-7 10-7-4 2-7 5-9 11Z" stroke-width="1.05"/>
+    </g>
+  </defs>
+  <use href="#beam"/><use href="#beam" transform="translate(320) scale(-1 1)"/>
+  <path d="M139 49a22 22 0 0 1 42-1" stroke-width="2"/>
+  <path d="M143 50a18 18 0 0 1 34-1m-30-4h26m-28 4h27m-19 4h12" stroke-width="1"/>
+  <use href="#ridge"/>
+  <g transform="translate(320) scale(-1 1)">
+    <path d="M4 65h42l19-2 7-3h11l10-5 11 2 20-16 6 4 4 3 9 2 14 7 12 3 19 7m-64-26-6 11-14 9m16-9-3 4-6 3m15-12 4 6 8 2m-6-4 10 2 6 4m-22-4-2 4m-31-2-8 6M50 70h19m-32-9h15m17 5h28"/>
+    <path d="M106 34q-4-6-12-6 6-2 11 2 1-5 8-7-5 4-7 11ZM88 42q-3-5-8-5 5-1 8 2 3-3 7-3-5 2-7 6Z" stroke-width="1.05"/>
+  </g>
+  <path d="M84 71c42 0 44-16 69-13m-34 12c18-2 23-6 38-6m-16 5c29-1 47-22 67-5m-41 5c10-1 20-10 33-4l15 4h23m-53 0 16 2m-84 4h23m40 0h22m-57 1h9l6-3 6 3h9" stroke-width="1.35"/>
+</svg>
