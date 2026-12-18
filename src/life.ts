@@ -195,10 +195,10 @@ export class Life {
     const period=this.era==='1963',rng=random(1887)
     this.actors=[]
     this.follow=undefined
-    const put=(kind:Kind,from:Pair,to:Pair,speed:number,phase=rng(),id=this.actors.length,angle=0)=>{
-      if(distance(player,from)>150&&distance(player,to)>150)return
+    const put=(kind:Kind,from:Pair,to:Pair,speed:number,phase=rng(),id=this.actors.length,angle=0,lane?:T.CatmullRomCurve3)=>{
+      if(!lane&&distance(player,from)>150&&distance(player,to)>150)return
       const model=kind==='person'?person(id,period):kind==='dog'?dog():kind==='car'?vehicle(id,period):pigeon()
-      const actor:Actor={...model,kind,id,from,to,pos:[...from],length:distance(from,to),phase,angle,speed,flight:0,size:kind==='person'?.92+(id%6)*.026:1}
+      const actor:Actor={...model,kind,id,from,to,pos:[...from],lane,length:lane?.getLength()??distance(from,to),phase,angle,speed,flight:0,size:kind==='person'?.92+(id%6)*.026:1}
       this.actors.push(actor)
       return actor
     }
@@ -225,25 +225,26 @@ export class Life {
         put('bird',[a,c],[a+1,c-2],.27)
       }
     }
-    // OSM w261080654 follows the anticlockwise loop in front of São Geraldo.
-    const loop=this.city.roundabout
-    if(loop){
-      const start=loop.getPointAt(.606)
-      const a=put('car',[start.x,start.z],[start.x,start.z],4.6,.606,0)
-      if(a){a.lane=loop;a.length=loop.getLength()}
+    // Cars on long circuits can enter the current block from outside it.
+    for(const {curve,cars,speed,length,phase} of this.city.traffic.routes){
+      for(let i=0;i<cars;i++){
+        const t=(phase+i/cars+this.time*speed/length)%1
+        const start=curve.getPointAt(t),at:Pair=[start.x,start.z]
+        put('car',at,at,speed,t,i,0,curve)
+      }
     }
     for(const {at,yaw,id} of parkingSpots)put('car',at,at,0,0,period&&id===2?1:id,yaw)
     walk([80,370],[77,431],5)
     walk([242,657],[266,658],4)
     let count=0
-    for(const {x,z,u,v,w,l} of this.city.near) {
+    for(const {x,z,u,v,w,l,localTraffic} of this.city.near) {
       if(w<5||l<24||count>32)continue
       const side=rng()>.5?1:-1
       const point=(n:number,d:number):Pair=>[x+(n*u+side*d*v)/l,z+(n*v-side*d*u)/l]
       const a=point(3,w*.5+.75),b=point(l-3,w*.5+.75)
       if(distance(a,player)>120&&distance(b,player)>120)continue
       if(!this.city.walls.blocked(...a)&&!this.city.walls.blocked(...b))walk(a,b,2)
-      if(l>32) {
+      if(localTraffic&&l>32) {
         // Drive on the right, independent of the chosen pedestrian sidewalk.
         const lane=(n:number,k:number)=>{
           const [a,b]=point(n,-side*w*k)

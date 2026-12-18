@@ -56,7 +56,7 @@ export async function drawMap(canvas:HTMLCanvasElement,player:Player|undefined,v
     if(sight.name==='Praça de Esportes')index.set(sportsName,sight)
   }
   for(const [i,[name,,entry]] of atlas.points.entries()){
-    if(!replaced.has(i)&&!index.has(name))index.set(name,{name,entry})
+    if(!replaced.has(i)&&name!==places[0].square&&!index.has(name))index.set(name,{name,entry})
   }
   for(const [width,line,name] of atlas.roads){
     if(!name)continue
@@ -157,7 +157,8 @@ export async function drawMap(canvas:HTMLCanvasElement,player:Player|undefined,v
       circle(u,v,7,'#67ece4')
       ctx.font='750 13px "Manrope Variable"'
       const half=ctx.measureText(selected.name).width/2
-      if(free(u,v-24,half+5,11))text(selected.name,u,v-24,'#99fff2')
+      const tx=clamp(u,half+8,w-66-half)
+      if(u>=0&&u<=w&&free(tx,v-24,half+5,11))text(selected.name,tx,v-24,'#99fff2')
     }
     ctx.font='700 11px "Manrope Variable"'
     tags.clear()

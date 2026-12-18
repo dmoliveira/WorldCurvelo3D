@@ -3,7 +3,7 @@ import {version} from '../package.json'
 
 export type Pair = [number,number]
 export type Streets = {
-  roads: [number,Pair[],string|null,string,string|null][]
+  roads: [number,Pair[],string|null,string,string|null,('oneway'|'roundabout')?][]
   parks: [boolean,Pair[]][]
   plots: [string,'grass'|'pitch'|'swimming_pool'|'fountain'|'parking',Pair[],string?][]
   sites: [string,string,Pair[]][]

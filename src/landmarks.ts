@@ -633,7 +633,7 @@ export async function landmarks(scene:T.Scene,m:Materials,ground:Ground,walls:Wa
     [132,-705,-.96,'AV. JUSCELINO KUBITSCHEK'],
     [-5,393,1.03,'PRAÇA CENTRAL DO BRASIL'],
     [10,333,.1,'R. VISCONDE DE OURO PRETO'],
-    [100,-22,-1.02,'PRAÇA BENEDITO VALADARES'],
+    [105.4,-23.7,-1.02,'PRAÇA BENEDITO VALADARES'],
     [158,-267,.5,'PRAÇA TIRADENTES'],
     [75,409,-1.2,'AV. ANTÔNIO OLINTO'],
     [269,676,.25,'PRAÇA TANCREDO NEVES'],

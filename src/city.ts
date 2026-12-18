@@ -3,6 +3,7 @@ import {Batch,clamp,pi,random,Walls,type Materials} from './kit'
 import {type Pair,type Streets,type Blocks,places,prefs} from './places'
 import {busBays,coretoCentre,gymCentre,localSights,neighbours,parkingSpots,sportsCentre} from './placement'
 import {coach} from './motor'
+import {centroTraffic} from './traffic'
 import {pitch,sportsHalls} from './sports'
 import type {Ground} from './landmarks'
 
@@ -26,7 +27,7 @@ export function elevation(grid:number[][]):Ground {
     let h=sample(x,z)
     for(const [u,v,w,d,target] of flats) {
       const dist=Math.max(Math.abs(x-u)-w,Math.abs(z-v)-d)
-      if(dist<27)h=T.MathUtils.lerp(target,h,T.MathUtils.smoothstep(dist,0,27))
+      if(dist<56)h=T.MathUtils.lerp(target,h,T.MathUtils.smoothstep(dist,0,56))
     }
     return h
   }
@@ -36,35 +37,41 @@ const trims=[0x445d51,0x744437,0x354f5a,0x447886,0x926343,0x9e5639]
 const sides=[-1,1]
 const shops=['shop0','shop1','shop2','shop3'] as const
 const homes=['house0','house1','house2','house3'] as const
-function frontage(side:Batch,width:number,seed:number,commercial:boolean) {
+function frontage(side:Batch,width:number,seed:number,commercial:boolean,ground:Ground) {
   const bays=clamp(Math.round(width/8.6),1,7)
   const w=width/bays
+  const m=side.transform.elements
   for(let n=0;n<bays;n++) {
     const x=(n+.5-bays*.5)*w
     const shop=commercial&&n===0
     const variant=(seed+3*n)%4
-    side.add(shop?shops[variant]:homes[variant],0xffffff,x,1.87,.134,w,3.96,1)
-    side.box(0xe7d8bb,x,3.87,.21,w+.03,.16,.56)
-    side.box(0xa19580,x-w/2,.89,.17,.12,2,.17)
+    // Step each shop threshold down to the pavement instead of hanging the
+    // entire row at the elevation of the centre of a deep, sloped lot.
+    const level=ground(m[12]+x*m[0],m[14]+x*m[2])-m[13]
+    const top=3.85+Math.min(0,level)
+    side.add(shop?shops[variant]:homes[variant],0xffffff,x,(top+level-.11)/2,.134,w,top-level+.11,1)
+    side.box(0xe7d8bb,x,top+.02,.21,w+.03,.16,.56)
+    side.box(0xa19580,x-w/2,level+.89,.17,.12,2,.17)
     if(shop&&variant===0) {
-      side.box(0x23665b,x,2.5,.83,w*.82,.07,1.42,0,0,.31)
-      side.box(0x356e5d,x,2.22,1.51,w*.82,.18,.09)
+      const y=level+(top-level)*.65
+      side.box(0x23665b,x,y,.83,w*.82,.07,1.42,0,0,.31)
+      side.box(0x356e5d,x,y-.28,1.51,w*.82,.18,.09)
     }
   }
 }
-function house(base:Batch,w:number,d:number,seed:number,detail:boolean,commercial:boolean) {
+function house(base:Batch,w:number,d:number,seed:number,detail:boolean,commercial:boolean,ground:Ground,depth:number) {
   const rng=random(seed*17+51)
   const trim=trims[seed%trims.length], color=pastel[seed%pastel.length]
   // Larger lots can have apartments in the modern layer. Heights are estimates.
   if(prefs.era==='Hoje'&&w*d>175&&seed%7===0) {
     const count=4+seed%5,h=3.1*count
-    base.add('wall',0xeeeadd,0,h/2-.6,0,w,h+1.2,d)
+    base.add('wall',0xeeeadd,0,(h-depth)/2,0,w,h+depth,d)
     base.box(0xece5d7,0,h+.15,0,w+.45,.3,d+.45)
     base.box(0xc0b6a2,0,h+1,0,w*.41,2,d*.56)
     for(let k=0;k<4;k++){
       const width=k%2?d:w
       const face=base.at(0,0,0,k*pi/2).at(0,0,(k%2?w:d)/2)
-      if(detail&&width>4)frontage(face,width,seed+k,commercial)
+      if(detail&&width>4)frontage(face,width,seed+k,commercial,ground)
       for(let j=detail&&width>4?1:0;j<count;j++){
         const y=j*3.1+(detail&&width>4?.78:0)
         face.box(0xdad2bf,0,y,.19,width,.22,.58)
@@ -86,7 +93,7 @@ function house(base:Batch,w:number,d:number,seed:number,detail:boolean,commercia
   }
   const floors=seed%12===0?3:seed%4===0?2:1
   const h=3.9+(floors-1)*3.26+rng()*.6
-  base.add('wall',color,0,h/2-.7,0,w,h+1.4,d)
+  base.add('wall',color,0,(h-depth)/2,0,w,h+depth,d)
   const slope=Math.min(.38,4/d)
   for(const s of sides) base.add('roof',0xffe5d1,0,h+d*slope/4,s*d*.25,w+.65,.19,Math.hypot(d/2,d*slope/2)+.7,0,0,s*slope)
   base.add('gable',color,0,h+d*slope/4,0,d,d*slope/2,w,pi/2)
@@ -97,7 +104,7 @@ function house(base:Batch,w:number,d:number,seed:number,detail:boolean,commercia
     const width=j%2?d:w
     const side=base.at(0,0,0,j*pi/2).at(0,0,(j%2?w:d)/2)
     const modern=prefs.era==='Hoje'&&width>4.2
-    if(modern)frontage(side,width,seed+j*5,commercial)
+    if(modern)frontage(side,width,seed+j*5,commercial,ground)
     const count=clamp(Math.floor(width/2.55),1,10)
     for(let i=0;i<count;i++) {
       const x=(i+.5-count*.5)*width/count
@@ -178,7 +185,7 @@ function bench(b:Batch) {
   }
 }
 
-type Link={x:number,z:number,u:number,v:number,w:number,l:number,name:string|null,dirt:boolean,crossing?:number,parking?:boolean}
+type Link={x:number,z:number,u:number,v:number,w:number,l:number,name:string|null,dirt:boolean,oneway:boolean,localTraffic:boolean,crossing?:number,parking?:boolean}
 // Interpreted crossing locations projected onto the centre lines at the
 // cinema, city hall, parish church and main entrance to the station.
 const crossings:Record<string,Pair>={
@@ -226,6 +233,17 @@ function crosswalk(b:Batch,link:Link,ground:Ground,road:Surface){
   }
   const count=Math.round(w/.83)
   for(let i=0;i<count;i++)at.box(0xe6dfce,((i+.5)/count-.5)*w,.027,0,.418,.008,3.34)
+}
+
+function directionArrow(b:Batch,link:Link,ground:Ground){
+  const {x,z,u,v,l,crossing}=link
+  let at=l-13
+  if(crossing!==undefined&&Math.abs(at-crossing)<6)at=12
+  const a=x+u*at/l,c=z+v*at/l
+  const tilt=Math.atan2(ground(a-u/l,c-v/l)-ground(a+u/l,c+v/l),2)
+  const stripe=b.at(a,ground(a,c)+.03,c,Math.atan2(u,v))
+  stripe.box(0xf5edd6,0,0,0,.2,.012,3.1,0,0,tilt)
+  for(const s of sides)stripe.box(0xf5edd6,s*.35,-.99*Math.sin(tilt),.99,.19,.012,1.38,-s*.53,0,tilt)
 }
 
 function flowerBed(b:Batch,ring:Pair[],ground:Ground){
@@ -311,15 +329,15 @@ export class City {
   era=''
   lights:Pair[]=[]
   viewpoints:Pair[]
-  roundabout?:T.CatmullRomCurve3
+  traffic:ReturnType<typeof centroTraffic>
   constructor(public scene:T.Scene,public m:Materials,public blocks:Blocks,public atlas:Streets,public ground:Ground) {
     this.viewpoints=[...places,...localSights(atlas)].map(p=>p.spawn)
-    const circle=atlas.roads.find(r=>r[3]==='w261080654')
-    if(circle)this.roundabout=new T.CatmullRomCurve3(circle[1].slice(0,-1).map(([x,z])=>new T.Vector3(x/100,0,z/100)),true)
-    for(const [w,pts,name,id,surface] of atlas.roads) for(let i=1;i<pts.length;i++){
+    this.traffic=centroTraffic(atlas)
+    for(const [w,pts,name,id,surface,direction] of atlas.roads) for(let i=1;i<pts.length;i++){
       const x=pts[i-1][0]/100,z=pts[i-1][1]/100,u=pts[i][0]/100-x,v=pts[i][1]/100-z,l=Math.hypot(u,v)
       if(l<=.1)continue
-      const link:Link={x,z,u,v,w,l,name,dirt:['unpaved','dirt','ground','sand'].includes(surface??'')}
+      const localTraffic=!direction&&!this.traffic.managed.has(`${id}:${i}`)
+      const link:Link={x,z,u,v,w,l,name,oneway:!!direction,localTraffic,dirt:['unpaved','dirt','ground','sand'].includes(surface??'')}
       const target=crossings[id]
       if(target&&distanceTo(link,...target)<1.3){
         link.crossing=((target[0]-x)*u+(target[1]-z)*v)/l
@@ -424,6 +442,7 @@ export class City {
       if(!dirt&&w>=6&&l>=8&&this.era==='Hoje'&&distanceTo(link,x,z)<110)
         kerbs(b,link,ground,this.near,x,z)
       if(!dirt&&w>=6&&l>38&&this.era==='Hoje'&&distanceTo(link,x,z)<135) {
+        if(link.oneway){directionArrow(b,link,ground);continue}
         for(let n=6;n<l-6;n+=7) {
           if(link.crossing!==undefined&&Math.abs(link.crossing-n)<4)continue
           const px=a+u*n/l,pz=c+v*n/l
@@ -446,6 +465,11 @@ export class City {
         const u=px/100,v=pz/100,w=width/100,d=depth/100,angle=-rot/1000
         if(!near(u,v,245)||reserved(u,v,Math.hypot(w,d)/2)||onStreet(u,v,.75))continue
         const cos=Math.cos(angle),sin=Math.sin(angle)
+        let low=ground(u,v),high=low
+        const sample=(x:number,z:number)=>{
+          const h=ground(x,z)
+          low=Math.min(low,h);high=Math.max(high,h)
+        }
         // Shrink road-facing setbacks so an estimated roof cannot seal the street.
         let scale=1,commercial=false
         for(const l of this.near){
@@ -460,7 +484,8 @@ export class City {
           const points:T.Vector2[]=[]
           for(let q=7;q<record.length;q+=2)points.push(new T.Vector2(u+record[q]/100,v+record[q+1]/100))
           if(!points.some(p=>onStreet(p.x,p.y,.9))){
-            const y=ground(u,v),h=4.1+(id%4===0?3.36:0)
+            for(const p of points)sample(p.x,p.y)
+            const y=high,h=4.1+(id%4===0?3.36:0),depth=y-low+.85
             if(!T.ShapeUtils.isClockWise(points))points.reverse()
             roofs.polygon(points,y+h)
             for(let q=0;q<points.length;q++) {
@@ -468,11 +493,11 @@ export class City {
               const cx=(a.x+end.x)/2,cz=(a.y+end.y)/2,len=a.distanceTo(end)
               const ry=Math.atan2(a.y-end.y,end.x-a.x)
               const side=b.at(cx,y,cz,ry)
-              side.add('wall',pastel[id%8],0,h/2-.72,-.08,len+.12,h+1.44,.22)
+              side.add('wall',pastel[id%8],0,(h-depth)/2,-.08,len+.12,h+depth,.22)
               side.box(0xb46845,0,h,-.04,len+.24,.23,.52)
               if(near(u,v,118)&&len>3.8) {
                 const modern=prefs.era==='Hoje'
-                if(modern)frontage(side,len,id+q,commercial)
+                if(modern)frontage(side,len,id+q,commercial,ground)
                 for(let k=0;k<Math.floor(len/3);k++){
                   const px=(k+.5)*len/Math.floor(len/3)-len*.5
                   for(let floor=modern?1:0;floor<Math.round(h/3.8);floor++){
@@ -488,7 +513,10 @@ export class City {
           }
         }
         if(scale<.53) continue
-        house(b.at(u,ground(u,v),v,angle),w*scale,d*scale,id,near(u,v,113),commercial&&id%3!==0)
+        for(const a of sides)for(const c of sides){
+          sample(u+(cos*a*w+sin*c*d)*scale/2,v+(cos*c*d-sin*a*w)*scale/2)
+        }
+        house(b.at(u,high,v,angle),w*scale,d*scale,id,near(u,v,113),commercial&&id%3!==0,ground,high-low+.85)
         walls.add(u,v,w*scale,d*scale,angle)
       }
     }

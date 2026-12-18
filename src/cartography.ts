@@ -13,6 +13,7 @@ export class Cartography {
   cells=new Map<string,Path2D>()
   roads=new Map<number,Path2D>()
   streets=new Map<string,Path2D>()
+  arrows:{x:number,z:number,yaw:number}[]=[]
   parks=new Path2D()
   lawns=new Path2D()
   pitches=new Path2D()
@@ -37,13 +38,26 @@ export class Cartography {
     }
     this.sites.moveTo(coretoCentre[0]+3.3,coretoCentre[1])
     this.sites.arc(...coretoCentre,3.3,0,2*Math.PI)
-    for(const [width,line,name] of atlas.roads){
+    for(const [width,line,name,,,direction] of atlas.roads){
       if(!this.roads.has(width))this.roads.set(width,new Path2D())
       const trace=path(line)
       this.roads.get(width)!.addPath(trace)
       if(name){
         if(!this.streets.has(name))this.streets.set(name,new Path2D())
         this.streets.get(name)!.addPath(trace)
+      }
+      if(direction){
+        // Carry the spacing across short links, including roundabout arcs.
+        let next=direction==='roundabout'?7:14
+        for(let i=1;i<line.length;i++){
+          const [ax,az]=line[i-1],[bx,bz]=line[i]
+          const dx=(bx-ax)/100,dz=(bz-az)/100,len=Math.hypot(dx,dz)
+          const gap=direction==='roundabout'?23:49
+          for(;next<len;next+=gap){
+            this.arrows.push({x:ax/100+dx*next/len,z:az/100+dz*next/len,yaw:Math.atan2(dz,dx)})
+          }
+          next-=len
+        }
       }
     }
     for(const [cell,records] of Object.entries(blocks.cells)){
@@ -108,6 +122,20 @@ export class Cartography {
       ctx.setLineDash([])
       stroke(street,'#0b5557',(mini?8:5)/scale)
       stroke(street,'#67ece4',(mini?5:3)/scale)
+    }
+    if(scale>=1.55){
+      ctx.fillStyle='#213e37'
+      for(const arrow of this.arrows){
+        if(Math.abs(arrow.x-x)>w/(2*scale)+5||Math.abs(arrow.z-z)>h/(2*scale)+5)continue
+        ctx.save()
+        ctx.translate(arrow.x,arrow.z);ctx.rotate(arrow.yaw)
+        const size=mini?1.45/scale:1/scale
+        ctx.scale(size,size)
+        ctx.beginPath()
+        ctx.moveTo(6,0);ctx.lineTo(-.5,-3.6);ctx.lineTo(-.5,-1.1);ctx.lineTo(-6,-1.1)
+        ctx.lineTo(-6,1.1);ctx.lineTo(-.5,1.1);ctx.lineTo(-.5,3.6)
+        ctx.closePath();ctx.fill();ctx.restore()
+      }
     }
     ctx.restore()
   }

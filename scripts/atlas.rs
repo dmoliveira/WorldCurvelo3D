@@ -47,6 +47,15 @@ fn main() {
     let mut sites = vec![];
     let mut waterways = vec![];
     let mut tracks = vec![];
+    // ways.geojson omits direction tags. Only use OSM ways whose complete
+    // ordered node coordinates were matched to this handoff.
+    let directions: Value = serde_json::from_str(include_str!("centro-directions.json")).unwrap();
+    let mut directed = BTreeMap::new();
+    for tag in ["oneway", "roundabout"] {
+        for id in directions[tag].as_array().unwrap() {
+            directed.insert(format!("w{id}"), tag);
+        }
+    }
     for f in read("ways.geojson")["features"].as_array().unwrap() {
         let p = &f["properties"];
         let shape = &f["geometry"];
@@ -111,14 +120,17 @@ fn main() {
             "secondary" | "tertiary" => 8,
             _ => 6,
         };
+        let name = match p["name"].as_str() {
+            // Municipal heritage inventory EAU 27–28; join both spellings.
+            Some("Rua Benjamin Cosntante") => Some("Rua Benjamin Constant"),
+            other => other,
+        };
         let mut add = |ls| {
-            streets.push(json!([
-                width,
-                coordinates(&line(ls)),
-                p["name"],
-                p["id"],
-                p["surface"]
-            ]))
+            let mut road = json!([width, coordinates(&line(ls)), name, p["id"], p["surface"]]);
+            if let Some(tag) = directed.remove(p["id"].as_str().unwrap()) {
+                road.as_array_mut().unwrap().push(json!(tag));
+            }
+            streets.push(road)
         };
         match shape["type"].as_str() {
             Some("LineString") => add(coords),
@@ -126,6 +138,7 @@ fn main() {
             _ => (),
         }
     }
+    assert!(directed.is_empty(), "Unmatched Centro ways: {directed:?}");
     let mut route = vec![];
     let mut length = 0.;
     for f in read("routes.geojson")["features"].as_array().unwrap() {
@@ -146,7 +159,11 @@ fn main() {
         .map(|f| {
             let p = &f["properties"];
             let [x, z] = local(&f["geometry"]["coordinates"]);
-            json!([p["name"], [cm(x), cm(z)], p["arrival"]])
+            let name = match p["name"].as_str() {
+                Some("Praça Central Do Brasil") => Some("Praça Central do Brasil"),
+                other => other,
+            };
+            json!([name, [cm(x), cm(z)], p["arrival"]])
         })
         .collect();
     write(
