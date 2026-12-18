@@ -13,7 +13,9 @@
 2. Open **Mapa da cidade** with **M**. Select **Antiga Estação Ferroviária** to travel there, or use the arrow beside a place to point your compass towards its entrance.
 3. Walk through the central arch of the **Centro Cultural**. Look at the pictures on the walls, continue to the far side, then press **T** to bring back the railway platform.
 
-**Find a familiar street.** Tap the round minimap, type `Dom Pedro II` or `Praça Mauá`, and select the result. **Guiar até aqui** sets a walking target. Drag to explore the map, pinch or use **+ / −** to zoom, and use the crosshair to find yourself again.
+**Find a familiar street.** Tap the minimap, search `Dom Pedro II` and choose **Guiar até aqui**. Both maps highlight the avenue in turquoise. The compass points to the nearest part of it when you set the destination. Drag to explore, pinch or use **+ / −** to zoom, and tap the crosshair to find yourself again.
+
+**Go beyond the six stops.** Open **M → Outros lugares**, choose **Ginásio Coberto** and press **Visitar**. Cross Avenida Antônio Olinto and walk through the open doors onto the court. There are 12 extra destinations, including the archive, the bus terminal and three football grounds.
 
 **Visit at local time.** Tap the clock beside **Hoje**, or choose **Configurações → Horário → Hora de Curvelo**. The sun and moon follow the current date in Curvelo. Choose a fixed hour to compare the two eras under the same light.
 
@@ -23,11 +25,28 @@ The interface is in Brazilian Portuguese. For English landmark notes, enable **C
 
 ![First-person view of the Basílica de São Geraldo with the compass pointing to its doors](docs/images/basilica.jpg)
 
-| Centro Cultural · Praça Central do Brasil | Cine Teatro Virgínia · 1963 |
+| Cine Teatro Virgínia · Hoje | Cine Teatro Virgínia · 1963 |
 |---|---|
-| ![The station entrance and square](docs/images/estacao.jpg) | ![The 1963 interpretation of the cinema entrance](docs/images/cinema.jpg) |
-| **Praça Tiradentes** | **The Centro route** |
-| ![Matriz de Santo Antônio](docs/images/matriz.jpg) | ![Map of the six stops](docs/images/mapa.jpg) |
+| ![Horizontal sunshades and the vertical sign from the restoration study](docs/images/virginia.jpg) | ![The 1963 interpretation of the cinema entrance](docs/images/cinema.jpg) |
+| **Praça Benedito Valadares** | **After dark** |
+| ![The folded concrete canopy of the Leque](docs/images/leque.jpg) | ![Illuminated jets in the fountain beside the Leque](docs/images/fonte.jpg) |
+| **Praça Central do Brasil** | **Avenida Integração, 50** |
+| ![The station entrance and square](docs/images/estacao.jpg) | ![The railway house and annex at Acervo Municipal Newton Corrêa](docs/images/acervo.jpg) |
+
+<details>
+<summary>More views: maps, Praça Tiradentes, the terminal and sports grounds</summary>
+
+| Centro walking route | A closer look at the station district |
+|---|---|
+| ![Map of the six stops](docs/images/mapa.jpg) | ![Search result for the municipal archive](docs/images/busca.jpg) |
+| **Matriz de Santo Antônio** | **Coreto da Praça Tiradentes** |
+| ![The clock and twin towers of the Matriz](docs/images/matriz.jpg) | ![The separate ochre and white bandstand](docs/images/coreto.jpg) |
+| **Praça de Esportes** | **Ginásio Coberto** |
+| ![Map showing the covered courts and pools](docs/images/esportes.jpg) | ![Entrance to the gym from Avenida Antônio Olinto](docs/images/ginasio.jpg) |
+| **Estádio Paulo Salvo Filho** | **Terminal Rodoviário** |
+| ![View from the touchline](docs/images/estadio.jpg) | ![Intercity coaches outside the terminal](docs/images/terminal.jpg) |
+
+</details>
 
 ## 🎮 Controls
 
@@ -62,19 +81,21 @@ npm run build
 npm run preview -- --host 127.0.0.1 --port 46039 --strictPort --base /WorldCurvelo3D/
 ```
 
-In a second terminal, run the browser checks. Screenshots go to `artifacts/`.
+In a second terminal, check traffic geometry and play through the production build. Browser screenshots go to `artifacts/`.
 
 ```sh
 npx playwright install chromium --only-shell
+node scripts/traffic.mjs
 node scripts/capture.mjs
 node scripts/play.mjs
 ```
 
-With the **development** server running, `node scripts/route.mjs http://127.0.0.1:5173/` also checks clearance along the mapped route in both eras. Substitute the actual Vite port.
+With the **development** server running, `node scripts/route.mjs http://127.0.0.1:5173/` checks the walking route and all 18 arrival points in both eras. Substitute the actual Vite port. To refresh the README screenshots from the production preview, run `node scripts/gallery.mjs`.
 
 ## 🌎 How the city works
 
-- **Map:** the 1,483.4 m Centro route links the station, Leque e Palco, Cine Teatro Virgínia, Prefeitura, Matriz de Santo Antônio and Basílica de São Geraldo. Both maps show a modern street plan, including 490 distinct road and square names. The compass gives a direct bearing and straight-line distance, with street searches targeting a point on the road. The 34 reference locations include places outside the six-stop tour.
+- **Map:** the 1,483.4 m Centro route links the station, Leque e Palco, Cine Teatro Virgínia, Prefeitura, Matriz de Santo Antônio and Basílica de São Geraldo. The modern atlas has 489 distinct street and square names, with two spellings of Rua Benjamin Constant merged. The compass gives a direct bearing and straight-line distance.
+- **Traffic:** zoom in to see arrows on 84 one-way street sections and four roundabouts checked against OpenStreetMap. Cars follow eight continuous circuits through Centro and along Avenida Integração. Other local traffic is simulated.
 - **Rust:** `scripts/atlas.rs` projects street coordinates, validates 18,704 building footprints and groups them into 128 m cells. It retains 4,486 irregular rings alongside the simplified building proxies. To rebuild the checked-in data, extract the original handoff to `.handoff/Curvelo/atlas/` and run `npm run atlas` with a recent stable Rust toolchain.
 - **Three.js:** the browser builds nearby streets, buildings and foliage, and simulates walking at 60 fixed steps per second. Sun shadows, environment reflections and normal maps use WebGL 2. The illustrated menu is separate from the real-time 3D scene.
 - **Sound:** [Volta à praça](public/audio/praca.mp3) is an original 80-second loop for nylon guitar, flute, bass and percussion. [Score](scripts/seresta.py) · [MIDI](scripts/seresta.mid). Street sounds are synthesized in the browser.
@@ -82,7 +103,7 @@ With the **development** server running, `node scripts/route.mjs http://127.0.0.
 
 ## 📚 Research and releases
 
-The street plan is a modern snapshot. Façades, historical details and interiors are interpretations, with sources linked inside the game. The city data includes © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Microsoft Global ML Building Footprints, and terrain from Mapzen and USGS.
+Both eras use the modern street plan. The 2026 municipal inventory, local photographs and the Virgínia restoration drawings informed the architecture. The 1963 scene and accessible interiors are interpretations. The city data includes © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Microsoft Global ML Building Footprints, and terrain from Mapzen and USGS.
 
 [Sources, rights and assumptions](SOURCES.md) · [Playtest log](docs/playtest.md) · [Release notes](CHANGELOG.md) · [GitHub releases](https://github.com/dmoliveira/WorldCurvelo3D/releases)
 

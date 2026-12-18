@@ -1,5 +1,13 @@
 # Release notes
 
+## [0.3.1](https://github.com/dmoliveira/WorldCurvelo3D/releases/tag/v0.3.1) · Pelas ruas de Curvelo
+
+- Open **M → Outros lugares** to visit 12 more places. Try `Newton Corrêa`, `Ginásio Coberto` or `Salvo Filho`. The six historical stops still track your discoveries.
+- Reoriented the station, cinema, Matriz and basilica to their mapped frontages. Compare the Virgínia restoration design with its 1963 opening, find the Coreto in Praça Tiradentes and see the fountain light up beside the Leque.
+- Added the archive house and annex, nearby hotel and supermarket, intercity coaches at the terminal, covered courts, pools and three football grounds. Shop entrances now follow the slope of the pavement.
+- Street search highlights the whole road on both maps and points to its nearest segment. Zoom in for directions on 84 one-way sections and four roundabouts. Eight traffic circuits follow the mapped roads.
+- Fixed rapid map reopening, blocked walking targets and getting stuck when a train or outdoor exercise equipment appears after switching eras.
+
 ## [0.3.0](https://github.com/dmoliveira/WorldCurvelo3D/releases/tag/v0.3.0) · Curvelo no mapa
 
 - Open **M** or tap the live minimap. Drag, pinch or use **+ / −** to explore the street plan. Search `Dom Pedro II`, select the avenue and choose **Guiar até aqui** to point the compass at it.
